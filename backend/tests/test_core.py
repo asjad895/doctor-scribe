@@ -642,6 +642,25 @@ def test_all_api_endpoints_require_api_key_when_configured(monkeypatch) -> None:
         assert client.get(path, headers={"x-api-key": "test-secret-key-123"}).status_code == 200
 
 
+def test_ip_rate_limit_blocks_doctor_id_rotation(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from backend.api import main as api_main
+
+    monkeypatch.setenv("IP_RATE_LIMIT_RPM", "2")
+    api_main._ip_rate_limiter._hits.clear()
+    fake_req = SimpleNamespace(headers={"x-forwarded-for": "203.0.113.9"}, client=None)
+
+    api_main._enforce_rate_limit("DR-ROTATE-1", fake_req)
+    api_main._enforce_rate_limit("DR-ROTATE-2", fake_req)
+    try:
+        api_main._enforce_rate_limit("DR-ROTATE-3", fake_req)
+        raise AssertionError("Expected 429 IP rate limit")
+    except HTTPException as exc:
+        assert exc.status_code == 429
+    assert "https://doctor-scribe.netlify.app" in api_main._ALLOWED_ORIGINS
+
+
 def test_memory_store_and_prior_allergy_conflict_rule(tmp_path) -> None:
     from backend.background import post_approve_orchestrator, save_doctor_settings
     from backend.harness.evidence.rules import PriorAllergyConflictRule

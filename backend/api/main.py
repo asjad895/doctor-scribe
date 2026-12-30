@@ -65,9 +65,18 @@ async def _lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Doctor Scribe API", version="0.1.0", lifespan=_lifespan)
+_ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS",
+        "https://doctor-scribe.netlify.app,http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -114,6 +123,7 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
 
 _policy = PolicyEngine()
 _rate_limiter = SlidingWindowRateLimiter(window_seconds=60.0)
+_ip_rate_limiter = SlidingWindowRateLimiter(window_seconds=60.0)
 
 
 def _build_app_tool_registry():
@@ -220,7 +230,26 @@ def _build_app_tool_registry():
 _tool_registry = _build_app_tool_registry()
 
 
-def _enforce_rate_limit(doctor_id: str) -> None:
+def _client_ip(request: Optional[Request]) -> str:
+    if request is None:
+        return ""
+    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if xff:
+        return xff
+    return request.client.host if request.client else ""
+
+
+def _enforce_rate_limit(doctor_id: str, request: Optional[Request] = None) -> None:
+    ip = _client_ip(request)
+    if ip and ip != "testclient":
+        ip_max = int(os.getenv("IP_RATE_LIMIT_RPM", "10"))
+        ip_ok, ip_retry = _ip_rate_limiter.allow(f"ip:{ip}", max_requests=ip_max)
+        if not ip_ok:
+            raise HTTPException(
+                status_code=429,
+                detail=f"IP rate limit exceeded ({ip_max} req/min). Try again in {ip_retry}s.",
+                headers={"Retry-After": str(ip_retry)},
+            )
     settings = get_doctor_settings(doctor_id)
     max_rpm = int(settings.get("rate_limit_rpm") or 2)
     allowed, retry_after = _rate_limiter.allow(doctor_id, max_requests=max_rpm)
@@ -328,8 +357,8 @@ async def demo_audio() -> FileResponse:
 
 
 @app.post("/api/transcribe", dependencies=[Depends(_require_api_key)])
-async def transcribe(file: UploadFile = File(...), doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
-    _enforce_rate_limit(doctor_id)
+async def transcribe(request: Request, file: UploadFile = File(...), doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    _enforce_rate_limit(doctor_id, request)
     audio_bytes = await file.read()
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Empty audio upload")
@@ -344,6 +373,7 @@ async def transcribe(file: UploadFile = File(...), doctor_id: str = "DR-DEFAULT"
 
 @app.post("/api/labs/extract", dependencies=[Depends(_require_api_key)])
 async def extract_lab_report(
+    request: Request,
     file: UploadFile = File(...),
     doctor_id: str = "DR-DEFAULT",
     patient_id: str = "PAT-DEMO-001",
@@ -353,7 +383,7 @@ async def extract_lab_report(
     import json
     from backend.tools.lab_loinc import normalize_lab_indicator, parse_lab_report_text
 
-    _enforce_rate_limit(doctor_id)
+    _enforce_rate_limit(doctor_id, request)
     raw_bytes = await file.read()
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Empty lab report upload")
@@ -406,7 +436,7 @@ async def extract_lab_report(
 
 @app.post("/api/extract", dependencies=[Depends(_require_api_key)])
 async def extract(req: ExtractRequest, request: Request) -> Dict[str, Any]:
-    _enforce_rate_limit(req.doctor_id)
+    _enforce_rate_limit(req.doctor_id, request)
     session_id = req.session_id or f"ses_{uuid.uuid4().hex[:8]}"
     config = build_langgraph_config(
         session_id=session_id,
@@ -663,9 +693,9 @@ def delete_patient_qa_history(patient_id: str, doctor_id: str = "DR-DEFAULT") ->
 
 
 @app.post("/api/patients/{patient_id}/ask", dependencies=[Depends(_require_api_key)])
-async def ask_patient_history(patient_id: str, req: PatientAskRequest) -> Dict[str, Any]:
+async def ask_patient_history(patient_id: str, req: PatientAskRequest, request: Request) -> Dict[str, Any]:
     """Answer doctor questions via bounded multi-step ReAct agent (visits + clinical tools + intents)."""
-    _enforce_rate_limit(req.doctor_id)
+    _enforce_rate_limit(req.doctor_id, request)
     visits = get_patient_visits(req.doctor_id, patient_id)
     prior_chat = list_patient_qa_messages(req.doctor_id, patient_id, limit=12)
     try:
@@ -705,9 +735,9 @@ async def ask_patient_history(patient_id: str, req: PatientAskRequest) -> Dict[s
 
 
 @app.post("/api/ask", dependencies=[Depends(_require_api_key)])
-async def ask_clinical_workspace(req: PatientAskRequest, patient_id: str = "GENERAL") -> Dict[str, Any]:
+async def ask_clinical_workspace(req: PatientAskRequest, request: Request, patient_id: str = "GENERAL") -> Dict[str, Any]:
     """Workspace-level Ask endpoint supporting Evidence/Look up/Research/Treat/Explain/Compare."""
-    return await ask_patient_history(patient_id, req)
+    return await ask_patient_history(patient_id, req, request)
 
 
 @app.get("/api/settings", dependencies=[Depends(_require_api_key)])
