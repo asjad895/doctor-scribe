@@ -31,6 +31,62 @@ _SYNONYMS: Dict[str, Tuple[str, ...]] = {
 }
 
 
+_DEV_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+    "ष": "sh", "स": "s", "ह": "h",
+    "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "d", "ढ़": "dh", "फ़": "f",
+}
+_DEV_VOWELS = {
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
+    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o",
+}
+_DEV_MATRAS = {
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o",
+    "ं": "n", "ँ": "n", "ः": "h", "्": "",
+}
+
+
+def devanagari_to_roman(word: str) -> str:
+    """Transliterate a Devanagari word into phonetic Roman for cross-script matching."""
+    chars = list(word or "")
+    out: List[str] = []
+    i = 0
+    while i < len(chars):
+        ch = chars[i]
+        if ch == "़":
+            i += 1
+            continue
+        pair = ch + "़" if (i + 1 < len(chars) and chars[i + 1] == "़") else ch
+        if pair != ch:
+            i += 1
+        if pair in _DEV_CONSONANTS:
+            out.append(_DEV_CONSONANTS[pair])
+            nxt = chars[i + 1] if i + 1 < len(chars) else ""
+            if not nxt or (nxt not in _DEV_MATRAS and nxt != "्"):
+                if i < len(chars) - 1:
+                    out.append("a")
+        elif pair in _DEV_VOWELS:
+            out.append(_DEV_VOWELS[pair])
+        elif pair in _DEV_MATRAS:
+            out.append(_DEV_MATRAS[pair])
+        elif ch.isalnum() and ch.isascii():
+            out.append(ch.lower())
+        i += 1
+    res = "".join(out)
+    return re.sub(r"aa+", "a", re.sub(r"ee+", "i", re.sub(r"oo+", "u", res)))
+
+
+def _phonetic_norm(s: str) -> str:
+    s = s.lower().replace("ph", "f").replace("v", "w").replace("ee", "i").replace("oo", "u").replace("aa", "a")
+    return re.sub(r"(.)\1+", r"\1", s)
+
+
 def _norm(text: str) -> str:
     return re.sub(r"[^\w\s./]", " ", text.lower()).strip()
 
@@ -73,9 +129,11 @@ def find_evidence_for_value(
         if not text:
             continue
         text_lower = text.lower()
-        text_words = set(re.findall(r"[\w./]+", text_lower))
-        # Also normalize '20.0' -> '20' in text words
-        text_words |= {w.split(".", 1)[0] for w in list(text_words) if re.fullmatch(r"\d+\.0+", w)}
+        text_words = set(re.findall(r"[\w./\u0900-\u097F]+", text_lower))
+        # Also normalize '20.0' -> '20' and add phonetic Roman for Devanagari tokens
+        extra_words = {w.split(".", 1)[0] for w in list(text_words) if re.fullmatch(r"\d+\.0+", w)}
+        roman_words = {_phonetic_norm(devanagari_to_roman(w)) for w in text_words if re.search(r"[\u0900-\u097F]", w)}
+        text_words |= extra_words | {_phonetic_norm(w) for w in text_words} | roman_words
 
         score = 0
         matched_text = ""
@@ -85,7 +143,11 @@ def find_evidence_for_value(
             pos = text_lower.index(val_lower)
             matched_text = text[pos : pos + len(val)]
         elif tokens:
-            hits = [t for t in tokens if t in text_words or (len(t) >= 3 and t in text_lower)]
+            hits = [
+                t
+                for t in tokens
+                if t in text_words or _phonetic_norm(t) in text_words or (len(t) >= 3 and t in text_lower)
+            ]
             if hits:
                 # Require at least one numeric token (or its Hinglish/English synonym) to match if query has numbers
                 raw_nums = [t for t in re.findall(r"[\w./]+", val_lower) if any(c.isdigit() for c in t)]

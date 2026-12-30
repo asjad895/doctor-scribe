@@ -578,6 +578,30 @@ def test_pdf_export_endpoint_and_builder() -> None:
     assert ok.content.startswith(b"%PDF-")
 
 
+def test_evidence_linker_devanagari_to_roman_cross_script() -> None:
+    from backend.tools.evidence_linker import build_evidence_map, devanagari_to_roman
+
+    assert devanagari_to_roman("राजीव") in {"rajiv", "rajiw"}
+    assert devanagari_to_roman("दिल") == "dil"
+    assert devanagari_to_roman("दर्द") == "dard"
+
+    turns = [
+        {
+            "speaker_id": "SA",
+            "role": "doctor",
+            "text": "हेलो। सर मुझे हल्का दिल में दर्द होता है। राजीव, गो देर एंड चेक देर हार्ट टेस्ट।",
+        }
+    ]
+    draft = {
+        "speaker_roles": {"SA": "doctor"},
+        "patient_info": {"name": "Rajiv"},
+        "provisional_diagnosis": ["dil mein dard"],
+    }
+    ev = build_evidence_map(draft, turns)
+    assert ev["patient_info.name"]["turn_index"] == 0
+    assert ev["provisional_diagnosis.0"]["turn_index"] == 0
+
+
 def test_memory_store_and_prior_allergy_conflict_rule(tmp_path) -> None:
     from backend.background import post_approve_orchestrator, save_doctor_settings
     from backend.harness.evidence.rules import PriorAllergyConflictRule

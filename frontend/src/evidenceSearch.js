@@ -91,15 +91,22 @@ export function findMatchedTurnIndex(turns, target, speakerRoles = {}) {
     let score = 0;
     const rawText = String(t.text || "");
     const normText = normalizeText(rawText);
-    const textWords = new Set(
-      (rawText.toLowerCase().match(/[\p{L}\p{N}./]+/gu) || []).map((w) => (/^\d+\.0+$/.test(w) ? w.split(".")[0] : w))
+    const rawWords = (rawText.toLowerCase().match(/[\p{L}\p{N}./\u0900-\u097F]+/gu) || []).map((w) =>
+      /^\d+\.0+$/.test(w) ? w.split(".")[0] : w
     );
+    const textWords = new Set(rawWords);
+    for (const w of rawWords) {
+      if (/[\u0900-\u097F]/.test(w)) textWords.add(phoneticNorm(devanagariToRoman(w)));
+      else textWords.add(phoneticNorm(w));
+    }
     const { startSec, endSec } = getTurnTimes(t);
 
     if (normQuote && (normText.includes(normQuote) || (normText.length >= 8 && normQuote.includes(normText)))) {
       score += 120;
     } else if (tokens.length > 0) {
-      const hits = tokens.filter((tok) => textWords.has(tok) || (tok.length >= 3 && normText.includes(tok)));
+      const hits = tokens.filter(
+        (tok) => textWords.has(tok) || textWords.has(phoneticNorm(tok)) || (tok.length >= 3 && normText.includes(tok))
+      );
       const hasNumericMatch =
         rawNums.length === 0 ||
         rawNums.some((n) => [n, ...(SYNONYMS[n] || [])].some((cand) => hits.includes(cand)));
@@ -132,6 +139,91 @@ export function findMatchedTurnIndex(turns, target, speakerRoles = {}) {
   return bestScore > 0 ? bestIdx : -1;
 }
 
+const DEV_CONSONANTS = {
+  क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "n",
+  च: "ch", छ: "chh", ज: "j", झ: "jh", ञ: "n",
+  ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n",
+  त: "t", थ: "th", द: "d", ध: "dh", न: "n",
+  प: "p", फ: "ph", ब: "b", भ: "bh", म: "m",
+  य: "y", र: "r", ल: "l", व: "v", श: "sh",
+  ष: "sh", स: "s", ह: "h",
+  क़: "q", ख़: "kh", ग़: "g", ज़: "z", ड़: "d", ढ़: "dh", फ़: "f",
+};
+const DEV_VOWELS = {
+  अ: "a", आ: "a", इ: "i", ई: "i", उ: "u", ऊ: "u",
+  ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au", ऑ: "o",
+};
+const DEV_MATRAS = {
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+  "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o",
+  "ं": "n", "ँ": "n", "ः": "h", "्": "",
+};
+
+export function devanagariToRoman(word) {
+  const chars = Array.from(String(word || ""));
+  let out = "";
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i];
+    if (ch === "़") continue;
+    // Handle nukta combos like ज़, फ़, ड़
+    const pair = i + 1 < chars.length && chars[i + 1] === "़" ? ch + "़" : ch;
+    if (pair !== ch) i += 1;
+    if (DEV_CONSONANTS[pair]) {
+      out += DEV_CONSONANTS[pair];
+      const next = chars[i + 1];
+      if (!next || (!DEV_MATRAS[next] && next !== "्")) {
+        if (i < chars.length - 1) out += "a";
+      }
+    } else if (DEV_VOWELS[pair]) {
+      out += DEV_VOWELS[pair];
+    } else if (DEV_MATRAS[pair] !== undefined) {
+      out += DEV_MATRAS[pair];
+    } else if (/[a-z0-9]/i.test(ch)) {
+      out += ch.toLowerCase();
+    }
+  }
+  return out.replace(/aa+/g, "a").replace(/ee+/g, "i").replace(/oo+/g, "u");
+}
+
+function phoneticNorm(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/ph/g, "f")
+    .replace(/v/g, "w")
+    .replace(/ee/g, "i")
+    .replace(/oo/g, "u")
+    .replace(/aa/g, "a")
+    .replace(/(.)\1+/g, "$1");
+}
+
+function editDist(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => i);
+  for (let j = 1; j <= b.length; j += 1) {
+    let prev = dp[0];
+    dp[0] = j;
+    for (let i = 1; i <= a.length; i += 1) {
+      const tmp = dp[i];
+      dp[i] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[i], dp[i - 1]);
+      prev = tmp;
+    }
+  }
+  return dp[a.length];
+}
+
+function tokensMatchPhonetic(queryTok, wordText) {
+  const q = phoneticNorm(queryTok);
+  const wRaw = String(wordText || "").toLowerCase();
+  const w = phoneticNorm(/[\u0900-\u097F]/.test(wRaw) ? devanagariToRoman(wRaw) : wRaw);
+  if (!q || !w) return false;
+  if (q === w) return true;
+  if (q.length >= 4 && w.length >= 4 && (w.includes(q) || q.includes(w))) return true;
+  if (q.length >= 4 && w.length >= 4 && editDist(q, w) <= 1) return true;
+  return false;
+}
+
 export function getHighlightRanges(text, target) {
   const raw = String(text || "");
   const q = String(target?.quote || "").trim();
@@ -145,12 +237,15 @@ export function getHighlightRanges(text, target) {
   const tokens = expandSearchTokens(q).filter((tok) => tok.length >= 2 || /\d/.test(tok));
   if (tokens.length === 0) return [];
 
-  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const re = new RegExp(`\\b(?:${escaped.join("|")})(?:\\.0+)?\\b`, "gi");
   const ranges = [];
+  const wordRe = /[\p{L}\p{N}./\u0900-\u097F]+/gu;
   let m;
-  while ((m = re.exec(raw)) !== null) {
-    ranges.push([m.index, m.index + m[0].length]);
+  while ((m = wordRe.exec(raw)) !== null) {
+    const word = m[0];
+    const wordClean = /^\d+\.0+$/.test(word) ? word.split(".")[0] : word.toLowerCase();
+    if (tokens.some((tok) => tok === wordClean || tokensMatchPhonetic(tok, word))) {
+      ranges.push([m.index, m.index + word.length]);
+    }
   }
   return ranges;
 }
