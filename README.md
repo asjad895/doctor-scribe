@@ -50,10 +50,11 @@ flowchart TD
   - **Rule 65(10)(c) Math:** Dispensing totals supporting fractions (`half`, `1/2`, `aadha`, `आधी`) and units (`tablets`, `capsules`, `bottle`, `tube`, `unit`).
   - **Evidence Highlighting &amp; SOAP View:** `evidence_map` links every clinical field to transcript speaker + `MM:SS` timestamp + `<mark>` highlight; one-click **OPD Rx View | SOAP Note** toggle.
 
-### Patient History &amp; Multi-Step Q&amp;A
+### Clinical Evidence, Patient History &amp; Multi-Intent Ask
 
-- `POST /api/patients/{patient_id}/ask` runs a bounded multi-step `create_react_agent` (`max_model_calls=4`) with 3 read-only tools (`search_patient_visits`, `get_patient_allergies_and_vitals`, `lookup_indian_drug`), tool-fault containment, and persisted Q&amp;A history (`patient_qa_history`).
-- UI renders rich Markdown, media/file blocks, and foldable `reasoning` traces (`RichAgentContent.jsx`).
+- Centered **Evidence \| Scribe \| Dictate** workspace composer with 5 quick-intent chips (**Look up**, **Research**, **Treat**, **Explain**, **Compare**).
+- `POST /api/ask` and `POST /api/patients/{patient_id}/ask` run a bounded multi-step `create_react_agent` (`max_model_calls=4`) with 4 read-only tools (`search_patient_visits`, `get_patient_allergies_and_vitals`, `lookup_indian_drug`, `lookup_icd10_code`), tool-fault containment, and persisted Q&amp;A history (`patient_qa_history`).
+- UI renders rich Markdown, media/file blocks, and foldable `reasoning` traces (`RichAgentContent.jsx`), plus Light/Dark theme support.
 
 ### Non-Blocking Async Evaluations
 

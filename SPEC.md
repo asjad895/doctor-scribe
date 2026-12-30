@@ -17,12 +17,15 @@ Recoverable, human-in-the-loop clinical copilot workflow for Indian General Prac
 | `POST` | `/api/extract` | Verbatim transcript → optional triage → LLM extraction → 6-check safety gate → Draft Rx JSON |
 | `POST` | `/api/approve` | Explicit doctor sign-off gate (`doctor_approved = true`) |
 | `POST` | `/api/export/whatsapp` | Blocked until `doctor_approved == true`; returns patient-friendly summary |
+| `POST` | `/api/export/fhir` | Blocked until `doctor_approved == true`; exports ICD-10 coded FHIR R4 Bundle & saves via EHR MCP |
+| `POST` | `/api/labs/extract` | Lab report image/PDF/text → LOINC/UCUM normalized lab readings |
 | `GET` | `/api/patients` | Centralized panel: list of `patient_id`s with visit count & last visit date (synthetic in v1) |
 | `GET` | `/api/patients/{patient_id}` | All **approved** visit details for a patient (allergies, vitals, diagnoses, Rx history) |
-| `GET` / `PUT` | `/api/settings` | Doctor profile, clinic letterhead, dosing/language defaults, and `rate_limit_rpm` |
+| `GET` / `POST` / `DELETE` | `/api/patients/{patient_id}/ask`, `/api/ask` | Multi-step ReAct Ask agent (`lookup`/`research`/`treat`/`explain`/`compare` intents + tools + persisted chat) |
+| `GET` / `PUT` | `/api/settings` | Doctor profile, clinic letterhead, specialty/template defaults, dosing/language, and `rate_limit_rpm` |
 | `GET` / `DELETE` | `/api/memory`, `/api/memory/{id}` | View and delete learned edit-feedback items scoped to `doctor_id` |
-| `GET` | `/api/admin/evals` | On-demand session evaluations + `session_logs` (`approved` / `draft` / `failed`), optional `?day=YYYY-MM-DD` |
-| `GET` | `/api/admin/overview` | Technical provider/tool/guardrail overview (zero secrets exposed) |
+| `GET` / `POST` | `/api/admin/evals`, `/api/admin/evals/run` | On-demand & non-blocking async 12-metric session evaluations + `session_logs`, optional `?day=YYYY-MM-DD` |
+| `GET` | `/api/admin/overview` | Technical provider/tool/MCP/guardrail overview (zero secrets exposed) |
 
 ## API Naming & Canonical Error Contract
 - **Naming:** Noun-based REST resources (`/api/patients`, `/api/settings`, `/api/memory`, `/api/admin/evals`), action endpoints only for workflow steps (`/api/transcribe`, `/api/extract`, `/api/approve`, `/api/export/whatsapp`).

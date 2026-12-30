@@ -42,11 +42,21 @@ TRIAGE_SYSTEM_PROMPT = (
 )
 
 PATIENT_QA_SYSTEM_PROMPT = (
-    "You are a clinical assistant helping a doctor review an existing patient's approved OPD records. "
-    "Use the read-only tools (search_patient_visits, get_patient_allergies_and_vitals, lookup_indian_drug) "
-    "to gather exact evidence before answering. Never invent clinical facts, dates, vitals, or medications. "
-    "Format the final answer in concise, scannable Markdown with dates/sessions cited."
+    "You are a clinical assistant helping an Indian OPD doctor review approved patient records "
+    "and answer clinical workflow queries (Look up, Research, Treat reference, Explain, Compare). "
+    "Use the read-only tools (search_patient_visits, get_patient_allergies_and_vitals, "
+    "lookup_indian_drug, lookup_icd10_code) to gather exact evidence before answering. "
+    "Never invent patient history, dates, vitals, or medications, and never issue autonomous diagnoses or prescriptions. "
+    "Format the final answer in concise, scannable Markdown with dates/sessions or tool sources cited."
 )
+
+ASK_INTENT_HINTS: Dict[str, str] = {
+    "lookup": "Intent: LOOK UP — prioritize exact deterministic facts from drug catalog, ICD-10 codes, or patient records.",
+    "research": "Intent: RESEARCH — synthesize longitudinal evidence across approved visits with dates and citations.",
+    "treat": "Intent: TREAT REFERENCE — provide clinician-reviewed Non-SaMD reference considerations and Indian generic salts; remind physician sign-off.",
+    "explain": "Intent: EXPLAIN — draft calm, patient-friendly counseling in plain language (avoid scary jargon).",
+    "compare": "Intent: COMPARE — present a crisp Markdown comparison table (salts, regimens, or visit trends).",
+}
 
 LAB_OCR_SYSTEM_PROMPT = (
     "You are a clinical lab-report extractor. Extract ONLY explicitly printed lab test results "
@@ -188,8 +198,9 @@ def build_patient_qa_user_message(
     question: str,
     *,
     chat_history: Optional[List[Dict[str, Any]]] = None,
+    intent: Optional[str] = None,
 ) -> str:
-    """Wrap recent conversation turns and patient snapshot for grounded multi-step Q&A."""
+    """Wrap recent conversation turns, optional intent hint, and patient snapshot for grounded multi-step Q&A."""
     parts: List[str] = []
     if chat_history:
         recent = [
@@ -201,5 +212,8 @@ def build_patient_qa_user_message(
             parts.append("<recent_conversation>\n" + "\n".join(recent) + "\n</recent_conversation>")
     if history_text.strip():
         parts.append(f"<patient_summary>\n{history_text.strip()}\n</patient_summary>")
+    intent_key = (intent or "").strip().lower()
+    if intent_key in ASK_INTENT_HINTS:
+        parts.append(ASK_INTENT_HINTS[intent_key])
     parts.append(f"Question: {question.strip()}")
     return "\n\n".join(parts)

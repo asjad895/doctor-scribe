@@ -26,6 +26,7 @@ from backend.harness.router import ProviderRouter
 from backend.prompts import PATIENT_QA_SYSTEM_PROMPT, build_patient_qa_user_message
 from backend.providers.factory import ProviderFactory
 from backend.tools.drug_lookup import IndianDrugCatalog
+from backend.tools.icd10_lookup import lookup_icd10
 from backend.tools.patient_tools import extract_vitals_and_allergies, search_visits_records
 
 
@@ -224,7 +225,16 @@ def build_patient_qa_tools(
         except Exception as exc:
             return json.dumps({"error": f"lookup_indian_drug failed: {exc}"})
 
-    return [search_patient_visits, get_patient_allergies_and_vitals, lookup_indian_drug]
+    @tool
+    def lookup_icd10_code(diagnosis_text: str) -> str:
+        """Look up matching ICD-10 diagnosis codes for a clinical condition or symptom."""
+        try:
+            hits = lookup_icd10(diagnosis_text)
+            return json.dumps(hits or {"found": False, "query": diagnosis_text}, ensure_ascii=False)
+        except Exception as exc:
+            return json.dumps({"error": f"lookup_icd10_code failed: {exc}"})
+
+    return [search_patient_visits, get_patient_allergies_and_vitals, lookup_indian_drug, lookup_icd10_code]
 
 
 async def run_patient_qa_agent(
@@ -233,6 +243,7 @@ async def run_patient_qa_agent(
     question: str,
     visits: List[Dict[str, Any]],
     chat_history: Optional[List[Dict[str, Any]]] = None,
+    intent: Optional[str] = None,
     router: Optional[ProviderRouter] = None,
     catalog: Optional[IndianDrugCatalog] = None,
 ) -> Dict[str, Any]:
@@ -253,7 +264,7 @@ async def run_patient_qa_agent(
         name="patient_qa_agent",
     )
     brief = f"Patient ID: {patient_id} · Approved visits on file: {len(visits)}"
-    user_msg = build_patient_qa_user_message(brief, question, chat_history=chat_history)
+    user_msg = build_patient_qa_user_message(brief, question, chat_history=chat_history, intent=intent)
     result = await agent.ainvoke(
         {"messages": [("user", user_msg)]},
         config={"recursion_limit": 10},

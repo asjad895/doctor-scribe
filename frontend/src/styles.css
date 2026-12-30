@@ -1633,3 +1633,130 @@ input:focus, select:focus, textarea:focus {
 .clickable-row:hover td {
   background: var(--surface-tint);
 }
+
+/* Centered Hero Chat Stage (Evidence / Scribe / Dictate + 5 Intent Chips) */
+.hero-chat-stage {
+  min-height: 74vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 20px;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(56, 189, 248, 0.22), transparent 52%),
+    radial-gradient(circle at 72% 68%, rgba(250, 204, 21, 0.18), transparent 48%),
+    linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 48%, #fefce8 100%);
+  border: 1px solid var(--border);
+}
+[data-theme="dark"] .hero-chat-stage {
+  background:
+    radial-gradient(circle at 22% 28%, rgba(20, 184, 166, 0.18), transparent 52%),
+    radial-gradient(circle at 72% 68%, rgba(21, 94, 239, 0.18), transparent 48%),
+    linear-gradient(135deg, #0f172a 0%, #131c31 55%, #162138 100%);
+}
+.hero-pill-box {
+  width: min(740px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 10px 12px 10px 16px;
+  box-shadow: var(--shadow-lg);
+}
+.hero-pill-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.hero-pill-input {
+  flex: 1;
+  border: none !important;
+  background: transparent !important;
+  font-size: 0.96rem;
+  color: var(--text);
+  outline: none;
+  padding: 6px 4px;
+}
+.hero-send-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  background: var(--primary);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.hero-send-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.intent-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.intent-chip {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--text);
+  padding: 7px 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+[data-theme="dark"] .intent-chip {
+  background: rgba(19, 28, 49, 0.9);
+}
+.intent-chip:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+.intent-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.mode-pill-switcher {
+  display: inline-flex;
+  gap: 4px;
+  padding: 5px;
+  margin-top: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme="dark"] .mode-pill-switcher {
+  background: rgba(19, 28, 49, 0.92);
+}
+.mode-pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding: 7px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.mode-pill-btn.active {
+  background: var(--text);
+  color: var(--surface);
+}
