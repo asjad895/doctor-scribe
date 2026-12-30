@@ -3,7 +3,15 @@ name: CI & Deploy (FastAPI Cloud + Netlify)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "Research/**"
+      - "assets/**"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:

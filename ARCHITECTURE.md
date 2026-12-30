@@ -70,7 +70,7 @@ Matches `jobpilot/intelligence/memory/long_term_memory.py` using LangGraph's nat
 | **2. Doctor** | `("memories", doctor_id, "preferences")` | Letterhead, NMC reg, preferred brands/generics, dosing format, learned edits (`edit_feedback`), WhatsApp language | SQLite (`doctor_settings` + `edit_feedback` → `<doctor_preferences>` on every extract) | `PostgresStore` + clinic formulary lexicon |
 | **3. Patient** | `("memories", patient_id, "approved_facts")` | **Approved** structured facts only (never raw audio/drafts) | Local SQLite (`doctor_approved == true` only) | `PostgresStore` + DPDP consent |
 
-> **Tradeoff (v1 vs. Phase 2):** Skip `experiture-context` / procedural memory in v1 to avoid embedding overhead and keep clinical rules 100% deterministic. Add it in Phase 2 as a `MemoryStore` adapter once multi-week doctor edit feedback exists.
+> **Tradeoff (v1 vs. Phase 2):** Skip external procedural/vector memory in v1 to avoid embedding overhead and keep clinical rules 100% deterministic. Add it in Phase 2 as a `MemoryStore` adapter once multi-week doctor edit feedback exists.
 
 ## 6. Six Deterministic Safety Checks (`safety_gate`, Silent Pass / Verbose Fail)
 1. Fuzzy brand resolution (`Indian-Medicine-Dataset` CSV, RapidFuzz ≥85%)
@@ -115,7 +115,7 @@ When the doctor approves a draft (`POST /api/approve`), the response returns imm
 | **Deterministic safety gate outside LLM** | Clinical rules (`ALL CAPS`, Rule 65 math, quote match, negation regex, >2 speaker guard) never drift. | Requires maintaining rules + CSV catalog alongside prompts. |
 | **Dual-path STT** (live captions + final diarized batch) | `Gemini Transcribe Live 1` gives calm live captions; `Sarvam Saaras` gives accurate multi-speaker final Rx. | Two STT paths to configure; batch fallback still works standalone. |
 | **`SqliteSaver` in v1** | Zero external DB setup; survives server restarts and HITL pause/resume. | Single-node only; swap to `PostgresSaver` / `RedisSaver` in Phase 2. |
-| **No `experiture-context` in v1** | Avoids heavy embedding startup and keeps clinical rules 100% deterministic. | Add as a `MemoryStore` adapter in Phase 2 once multi-week edit feedback exists. |
+| **No procedural vector memory in v1** | Avoids heavy embedding startup and keeps clinical rules 100% deterministic. | Add as a `MemoryStore` adapter in Phase 2 once multi-week edit feedback exists. |
 | **Non-blocking `post_approve_orchestrator`** | Print/WhatsApp export stays instant after sign-off. | Memory updates happen asynchronously right after approval. |
 | **Specialty Packs** (config + `EvidenceRule` + `EvaluationMetric`) | Same core backend serves GP, Pediatrics, Cardiology, OB/GYN, etc. | Specialty rules are authored/validated per clinical domain. |
 
