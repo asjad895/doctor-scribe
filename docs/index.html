@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor Scribe — Complete Agentic Harness Architecture</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafd;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #52637a;
+      --primary: #0f766e;
+      --primary-soft: #f0fdfa;
+      --primary-border: #99f6e4;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-subtle: #18233d;
+      --border: #23324d;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #14b8a6;
+      --primary-soft: rgba(20, 184, 166, 0.14);
+      --primary-border: #0f766e;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% 0%, rgba(15, 118, 110, 0.09), transparent 70%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    [data-theme="dark"] body {
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% 0%, rgba(20, 184, 166, 0.14), transparent 70%);
+    }
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: min(1360px, 94vw);
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 0 4px var(--primary-soft);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .nav-links a:hover { color: var(--primary); }
+    .btn-pill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-pill:hover { border-color: var(--primary); color: var(--primary); }
+    main {
+      max-width: min(1360px, 94vw);
+      margin: 0 auto;
+      padding: clamp(24px, 3vw, 48px) 20px 64px;
+    }
+    .hero {
+      padding: clamp(28px, 4vw, 52px);
+      border-radius: 22px;
+      color: #fff;
+      background:
+        radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+        linear-gradient(135deg, #0f766e 0%, #0b3eb5 100%);
+      background-size: 20px 20px, 100% 100%;
+      box-shadow: var(--shadow-md);
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(1.9rem, 3.6vw, 3rem);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+    }
+    .hero p {
+      margin: 12px 0 0;
+      max-width: 720px;
+      font-size: clamp(0.95rem, 1.15vw, 1.08rem);
+      color: #e0ecff;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    .hero-btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      text-decoration: none;
+    }
+    .hero-btn.primary { background: #fff; color: #0f766e; }
+    .hero-btn.ghost { border: 1px solid rgba(255, 255, 255, 0.55); color: #fff; }
+    section { margin-top: clamp(32px, 4vw, 52px); scroll-margin-top: 76px; }
+    section h2 {
+      margin: 0 0 6px;
+      font-size: clamp(1.3rem, 2vw, 1.7rem);
+      letter-spacing: -0.015em;
+    }
+    .lead { margin: 0 0 16px; color: var(--muted); font-size: 0.95rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: clamp(16px, 2.2vw, 24px);
+      box-shadow: var(--shadow-sm);
+    }
+    .diagram-img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #fff;
+    }
+    .mermaid-wrap {
+      overflow-x: auto;
+      padding: 8px 4px;
+    }
+    .mermaid {
+      display: flex;
+      justify-content: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: var(--surface-subtle);
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84em;
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .mini-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .mini-card h3 { margin: 0 0 6px; font-size: 1rem; }
+    .mini-card p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .badge {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid var(--primary-border);
+    }
+    .doc-links {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .doc-link {
+      display: block;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .doc-link:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .doc-link span { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+    footer {
+      max-width: min(1360px, 94vw);
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.84rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top"><span class="brand-dot"></span>Doctor Scribe Architecture</a>
+      <nav class="nav-links">
+        <a href="#whiteboard">Harness Blueprint</a>
+        <a href="#sequence">Sequence Diagram</a>
+        <a href="#mermaid-graph">LangGraph Flow</a>
+        <a href="#reuse">Reuse Contract</a>
+        <a href="#safety">Safety Gate</a>
+        <a href="#docs">Docs</a>
+        <button id="themeToggle" class="btn-pill" type="button">Dark</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="hero">
+      <div class="pill">Indian OPD Agentic Clinical Scribe · Reusable Harness</div>
+      <h1>Complete Agentic Architecture</h1>
+      <p>
+        One fixed, deterministic clinical harness — plug in any hospital, specialty pack, LLM/STT vendor,
+        formulary CSV, or FHIR EHR without forking the core LangGraph workflow or safety gate.
+      </p>
+      <div class="hero-actions">
+        <a class="hero-btn primary" href="https://doctor-scribe.netlify.app" target="_blank" rel="noopener">Open Live App →</a>
+        <a class="hero-btn ghost" href="https://github.com/asjad895/doctor-scribe" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </div>
+
+    <section id="whiteboard">
+      <h2>1. Reusable Agentic Harness Blueprint (Excalidraw Style)</h2>
+      <p class="lead">Strict 5-layer separation: hospital-specific customization plugs into Layer 3 config/packs and Layer 1 providers/EHR. Layers 2 and 1 never import <code>backend.harness.*</code>.</p>
+      <div class="card">
+        <img class="diagram-img" src="assets/agentic_harness_arch.jpg" alt="Doctor Scribe Reusable Agentic Harness Architecture" />
+      </div>
+    </section>
+
+    <section id="sequence">
+      <h2>2. End-to-End Request Sequence Diagram</h2>
+      <p class="lead">Inspired by AWS AgentCore and Anthropic harness loops: rate-limit check, cascaded transcription, parallel extraction, deterministic validation, bounded 1× repair, and mandatory HITL approval before export.</p>
+      <div class="card">
+        <img class="diagram-img" src="assets/agentic_harness_sequence.jpg" alt="Doctor Scribe Agentic Harness Sequence Diagram" />
+      </div>
+    </section>
+
+    <section id="mermaid-graph">
+      <h2>3. Interactive Mermaid — LangGraph StateGraph Workflow</h2>
+      <p class="lead">Every consultation runs under a unique <code>session_id</code> / <code>thread_id</code> with <code>AsyncSqliteSaver</code> checkpointing (swappable to Postgres/Redis in Phase 2).</p>
+      <div class="card mermaid-wrap">
+        <pre class="mermaid">
+flowchart TD
+  A["Input: Mic Opus / WS Stream / Paste / Demo"] --> B["Node: transcribe<br/>(Sarvam Saaras v4 -> Gemini -> AssemblyAI)<br/>Drops raw audio immediately"]
+  B --> C{"Node: triage<br/>(Optional fast gate)"}
+  C -- "Noise / chatter" --> X["Stop: Insufficient clinical content"]
+  C -- "Clinical / skipped" --> D1["extract_intake (Parallel)<br/>Patient Info · Roles · Vitals · Allergies · Dx"]
+  C -- "Clinical / skipped" --> D2["extract_plan (Parallel)<br/>Rx Items · Advice · Follow-up · Red Flags"]
+  D1 --> E["merge_draft<br/>Combine into EncounterDraft"]
+  D2 --> E
+  E -- "Both fail" --> F2["Preserve raw transcript + Manual Retry"]
+  E --> G["validate<br/>Deterministic EvidenceLedger + ComplexityPolicy"]
+  G -- "Hard finding & repair_count == 0" --> R["repair (1x targeted fix)"]
+  R --> G
+  G -- "Clean / Advisory / repair_count >= 1" --> J["doctor_review (HITL interrupt)<br/>Edit & verify <= 3 clicks"]
+  J -- "doctor_approved == false" --> K["PolicyEngine: 403 Block Export"]
+  J -- "doctor_approved == true" --> L["export<br/>PDF (pymupdf) / FHIR R4 / WhatsApp / EHR MCP"]
+  L --> M["Background: post_approve_orchestrator<br/>Diff edits + update doctor memory"]
+        </pre>
+      </div>
+    </section>
+
+    <section id="mermaid-layers">
+      <h2>4. Interactive Mermaid — 5-Layer Dependency Boundaries</h2>
+      <p class="lead">Enforced one-way architecture keeps the clinical core portable across any clinic, department, or vendor.</p>
+      <div class="card mermaid-wrap">
+        <pre class="mermaid">
+flowchart TB
+  L5["Layer 5 — Channels & UI<br/>React OPD UI (Rx | SOAP) · FastAPI Thin Routes · SEP WebSocket"]
+  L4["Layer 4 — Agent Orchestration<br/>backend/graph.py · backend/nodes/* · PatientQAAgent (ReAct)"]
+  L3["Layer 3 — Fixed Reusable Harness Core<br/>contracts.py · router.py · complexity.py · governance/ · evidence/ · specialties.py · ToolRegistry · MCPToolAdapter"]
+  L2["Layer 2 — Deterministic Domain Tools (Never imports harness.*)<br/>drug_lookup · rule65_math · quote_verify · rx_safety · icd10_lookup · lab_loinc · fhir_export · pdf_export"]
+  L1["Layer 1 — Swappable Providers & EHR (Never imports harness.*)<br/>Sarvam Saaras v4 · Gemini · AssemblyAI · SQLite/Postgres · FHIR MCP Servers"]
+  L5 --> L4 --> L3
+  L3 --> L2
+  L3 --> L1
+        </pre>
+      </div>
+    </section>
+
+    <section id="reuse">
+      <h2>5. Fixed Core vs. Plug-In Per Hospital / Doctor</h2>
+      <p class="lead">Zero forks required when onboarding a new clinic, specialty, or hospital EMR.</p>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Plug-In Point</th>
+              <th>Fixed Harness Contract</th>
+              <th>What a Hospital / Doctor Customizes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Specialty &amp; Safety</strong></td>
+              <td><code>SpecialtyPack</code> + <code>EvidenceRule</code></td>
+              <td>General Practice, Pediatrics, Cardiology, OB/GYN rules &amp; templates</td>
+            </tr>
+            <tr>
+              <td><strong>STT / LLM Vendors</strong></td>
+              <td><code>contracts.py</code> Protocols + <code>ProviderRouter</code></td>
+              <td>Swap Sarvam / Gemini / AssemblyAI with zero node changes</td>
+            </tr>
+            <tr>
+              <td><strong>Tools &amp; EHR</strong></td>
+              <td><code>ToolRegistry</code> + <code>MCPToolAdapter</code></td>
+              <td>Hospital FHIR server, drug CSV formulary, ICD-10, LOINC lab OCR</td>
+            </tr>
+            <tr>
+              <td><strong>Governance</strong></td>
+              <td><code>PolicyEngine</code> + <code>BudgetTracker</code> + <code>RateLimiter</code></td>
+              <td>RPM caps, token/call budgets, mandatory HITL approval gate</td>
+            </tr>
+            <tr>
+              <td><strong>Doctor Memory</strong></td>
+              <td><code>MemoryStore</code> + <code>&lt;doctor_preferences&gt;</code></td>
+              <td>Letterhead, NMC reg, preferred brands, per-doctor edit diffs</td>
+            </tr>
+            <tr>
+              <td><strong>Persistence</strong></td>
+              <td>LangGraph Checkpointer</td>
+              <td>SQLite (single clinic v1) → Postgres / Redis (multi-hospital)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="safety">
+      <h2>6. Always-On Deterministic Safety Gate</h2>
+      <p class="lead">Executes on every draft regardless of which fallback LLM succeeded — silent pass, verbose fail.</p>
+      <div class="grid-3">
+        <div class="mini-card">
+          <h3>Rule 65 &amp; Generic Salt</h3>
+          <p><code>DrugAndRule65Rule</code> overwrites LLM generic names with ALL CAPS verified salts from the catalog and computes fractional Rule 65 quantities &amp; units.</p>
+        </div>
+        <div class="mini-card">
+          <h3>Grounding, Negation &amp; Speaker</h3>
+          <p><code>GroundingAndNegationRule</code> verifies verbatim <code>source_quote</code>, English/Hinglish/Devanagari allergy negation, and ensures only <code>doctor</code> turns populate Rx.</p>
+        </div>
+        <div class="mini-card">
+          <h3>Duplicate Salt &amp; Allergy Conflict</h3>
+          <p><code>DrugConflictSafetyRule</code> + <code>rx_safety.py</code> flag active allergy class matches (penicillin, sulfa, NSAID, cephalosporin, macrolide, paracetamol) and duplicate combo salts.</p>
+        </div>
+        <div class="mini-card">
+          <h3>Prior Allergy Cross-Check</h3>
+          <p><code>PriorAllergyConflictRule</code> catches contradictions against prior approved patient allergies before sign-off.</p>
+        </div>
+        <div class="mini-card">
+          <h3>Non-SaMD Diagnosis Guard</h3>
+          <p><code>NonSaMDDiagnosisRule</code> flags provisional diagnoses that were not explicitly spoken by the doctor.</p>
+        </div>
+        <div class="mini-card">
+          <h3>HITL Approval Gate</h3>
+          <p><code>PolicyEngine</code> blocks PDF, FHIR R4, WhatsApp, and EHR writes with HTTP <code>403</code> until <code>doctor_approved == true</code>.</p>
+        </div>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Cascaded Audio Only</span>
+        <span class="badge">Zero Raw Audio Stored</span>
+        <span class="badge">Max 1 Retry / Provider</span>
+        <span class="badge">Prompt Caching Safe</span>
+        <span class="badge">51/51 Pytest Passing</span>
+      </div>
+    </section>
+
+    <section id="docs">
+      <h2>7. Companion Documentation</h2>
+      <div class="doc-links">
+        <a class="doc-link" href="https://github.com/asjad895/doctor-scribe/blob/main/ARCHITECTURE.md" target="_blank" rel="noopener">
+          <strong>ARCHITECTURE.md</strong>
+          <span>LangGraph workflow, diagrams &amp; roadmap</span>
+        </a>
+        <a class="doc-link" href="https://github.com/asjad895/doctor-scribe/blob/main/TOOL_REGISTRY_ARCH.md" target="_blank" rel="noopener">
+          <strong>TOOL_REGISTRY_ARCH.md</strong>
+          <span>ToolSpec, MCPToolAdapter &amp; catalog search</span>
+        </a>
+        <a class="doc-link" href="https://github.com/asjad895/doctor-scribe/blob/main/EVALUATION_ARCH.md" target="_blank" rel="noopener">
+          <strong>EVALUATION_ARCH.md</strong>
+          <span>10 deterministic + 2 LLM-as-Judge metrics</span>
+        </a>
+        <a class="doc-link" href="https://github.com/asjad895/doctor-scribe/blob/main/STT_BENCHMARK.md" target="_blank" rel="noopener">
+          <strong>STT_BENCHMARK.md</strong>
+          <span>6-case Hinglish/Hindi/English benchmark</span>
+        </a>
+        <a class="doc-link" href="https://github.com/asjad895/doctor-scribe/blob/main/SPEC.md" target="_blank" rel="noopener">
+          <strong>SPEC.md</strong>
+          <span>API contracts, EncounterDraft &amp; memory tiers</span>
+        </a>
+        <a class="doc-link" href="https://github.com/asjad895/doctor-scribe/blob/main/AGENTS.md" target="_blank" rel="noopener">
+          <strong>AGENTS.md</strong>
+          <span>Non-negotiables &amp; layer boundaries</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Doctor Scribe · Reusable Agentic Clinical Harness (MIT License)</span>
+    <span><a href="https://github.com/asjad895/doctor-scribe" style="color: var(--primary); text-decoration: none;">github.com/asjad895/doctor-scribe</a></span>
+  </footer>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    const root = document.documentElement;
+    const toggle = document.getElementById("themeToggle");
+    const saved = localStorage.getItem("ds_arch_theme") || "light";
+
+    function renderMermaid(theme) {
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: theme === "dark" ? "dark" : "default",
+        securityLevel: "strict",
+        flowchart: { curve: "basis" }
+      });
+      document.querySelectorAll(".mermaid").forEach((el) => {
+        if (!el.dataset.src) el.dataset.src = el.textContent;
+        el.removeAttribute("data-processed");
+        el.textContent = el.dataset.src;
+      });
+      mermaid.run();
+    }
+
+    function applyTheme(t) {
+      root.setAttribute("data-theme", t);
+      toggle.textContent = t === "dark" ? "Light" : "Dark";
+      localStorage.setItem("ds_arch_theme", t);
+      renderMermaid(t);
+    }
+
+    toggle.addEventListener("click", () => {
+      applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+
+    applyTheme(saved);
+  </script>
+</body>
+</html>
