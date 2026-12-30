@@ -266,6 +266,10 @@ export default function App() {
   const [sessionSearch, setSessionSearch] = useState("");
   const [adminLogSearch, setAdminLogSearch] = useState("");
   const [adminStatusFilter, setAdminStatusFilter] = useState("all");
+  const [consultMode, setConsultMode] = useState("evidence");
+  const [askIntent, setAskIntent] = useState(null);
+  const [workspaceAskMessages, setWorkspaceAskMessages] = useState([]);
+  const [workspaceAskLoading, setWorkspaceAskLoading] = useState(false);
   const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem("doctor_scribe_theme") || "light";
@@ -353,6 +357,7 @@ export default function App() {
     setTab("consult");
     setSessionId(null);
     setRawDraft(null);
+    setWorkspaceAskMessages([]);
     setDraft(null);
     setPendingTranscript([]);
     setStatus("");
@@ -642,10 +647,45 @@ export default function App() {
     }
   }
 
+  async function runWorkspaceAsk(questionText, intentOverride = askIntent) {
+    const q = String(questionText || "").trim();
+    if (!q || workspaceAskLoading) return;
+    const pid = (patientId || "GENERAL").trim() || "GENERAL";
+    setWorkspaceAskMessages((prev) => [...prev, { role: "doctor", text: q, intent: intentOverride }]);
+    setWorkspaceAskLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/patients/${encodeURIComponent(pid)}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: q, intent: intentOverride || null }),
+      });
+      const data = await res.json();
+      setWorkspaceAskMessages((prev) => [
+        ...prev,
+        {
+          role: "agent",
+          text: data.answer || data.detail || "Could not answer right now.",
+          blocks: data.blocks || null,
+        },
+      ]);
+    } catch {
+      setWorkspaceAskMessages((prev) => [
+        ...prev,
+        { role: "agent", text: "Backend request failed — ensure FastAPI is running on port 8000." },
+      ]);
+    } finally {
+      setWorkspaceAskLoading(false);
+    }
+  }
+
   function handleComposerSend() {
     const text = composerText.trim();
     if (!text) return;
     setComposerText("");
+    if (consultMode === "evidence") {
+      runWorkspaceAsk(text, askIntent);
+      return;
+    }
     runExtract([{ speaker_id: "S0", role: "doctor", text }], patientId);
   }
 
@@ -1667,19 +1707,148 @@ export default function App() {
                   </div>
                 )}
 
-                {!draft && !listening && !isBusy && pendingTranscript.length === 0 && (
-                  <div className="welcome-stage no-print">
-                    <h1>Ready for the next patient</h1>
-                    <p>
-                      Tap <strong>Mic</strong> to listen, click <strong>+</strong> to upload audio or add context,
-                      or pick a quick demo case below.
-                    </p>
-                    <div className="chip-row">
+                {!draft && !listening && !isBusy && pendingTranscript.length === 0 && workspaceAskMessages.length === 0 && !workspaceAskLoading && (
+                  <div className="hero-chat-stage no-print">
+                    <div className="hero-pill-box" style={{ position: "relative" }}>
+                      {showContextMenu && (
+                        <div className="context-popover" style={{ bottom: "calc(100% + 10px)", left: 0 }}>
+                          <div className="popover-title">Add Context</div>
+                          <button
+                            className="popover-item"
+                            onClick={() => {
+                              setShowContextMenu(false);
+                              audioFileInputRef.current?.click();
+                            }}
+                          >
+                            <span>Audio file</span>
+                            <span className="popover-tag">.wav / .webm</span>
+                          </button>
+                          <button
+                            className="popover-item"
+                            onClick={() => {
+                              setShowContextMenu(false);
+                              streamDemoAudio();
+                            }}
+                          >
+                            <span>Stream Demo Audio</span>
+                            <span className="popover-tag">Live WS</span>
+                          </button>
+                          <button
+                            className="popover-item"
+                            onClick={() => {
+                              setShowContextMenu(false);
+                              imageFileInputRef.current?.click();
+                            }}
+                          >
+                            <span>Image / Lab report</span>
+                            <span className="popover-tag">LOINC OCR</span>
+                          </button>
+                        </div>
+                      )}
+                      <img src="/images/doctor-scribe-logo.jpg" alt="" className="hero-pill-logo" />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        title="Add audio file, lab report, or stream demo audio"
+                        onClick={() => setShowContextMenu((v) => !v)}
+                        style={{ borderRadius: "999px", padding: "4px 10px", fontWeight: 700 }}
+                      >
+                        +
+                      </button>
+                      <input
+                        className="hero-pill-input"
+                        value={composerText}
+                        onChange={(e) => setComposerText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            handleComposerSend();
+                          }
+                        }}
+                        placeholder={
+                          consultMode === "evidence"
+                            ? askIntent === "explain"
+                              ? "How would you explain an MRI scan to an anxious patient?"
+                              : askIntent === "lookup"
+                              ? "Look up Indian drug salt, ICD-10 code, or patient record…"
+                              : askIntent === "compare"
+                              ? "Compare two drugs or this patient's recent visits…"
+                              : askIntent === "treat"
+                              ? "Ask for Non-SaMD OPD reference dosing or template…"
+                              : "Ask a clinical question, look up a drug, or search patient history…"
+                            : consultMode === "dictate"
+                            ? "Dictate or paste single-speaker clinical note…"
+                            : "Paste consultation transcript or press Mic to listen…"
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        title="Start microphone"
+                        onClick={() => {
+                          if (consultMode === "evidence") setConsultMode("scribe");
+                          startListening();
+                        }}
+                      >
+                        Mic
+                      </button>
+                      <button
+                        type="button"
+                        className="hero-send-btn"
+                        disabled={!composerText.trim()}
+                        title="Send"
+                        onClick={handleComposerSend}
+                      >
+                        ↑
+                      </button>
+                    </div>
+
+                    <div className="intent-chip-row">
+                      {[
+                        { id: "lookup", label: "Look up" },
+                        { id: "research", label: "Research" },
+                        { id: "treat", label: "Treat" },
+                        { id: "explain", label: "Explain" },
+                        { id: "compare", label: "Compare" },
+                      ].map((chip) => (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          className={`intent-chip ${consultMode === "evidence" && askIntent === chip.id ? "active" : ""}`}
+                          onClick={() => {
+                            setConsultMode("evidence");
+                            setAskIntent((prev) => (prev === chip.id ? null : chip.id));
+                          }}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="mode-pill-switcher" role="tablist" aria-label="Workspace mode">
+                      {[
+                        { id: "evidence", label: "Evidence" },
+                        { id: "scribe", label: "Scribe" },
+                        { id: "dictate", label: "Dictate" },
+                      ].map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={`mode-pill-btn ${consultMode === m.id ? "active" : ""}`}
+                          onClick={() => setConsultMode(m.id)}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="chip-row" style={{ marginTop: 22 }}>
                       {demos.map((c) => (
                         <button
                           key={c.id}
                           className="demo-chip"
                           onClick={() => {
+                            setConsultMode("scribe");
                             setPatientId(c.patient_id);
                             runExtract(c.transcript, c.patient_id);
                           }}
@@ -1687,6 +1856,57 @@ export default function App() {
                           {c.title}
                         </button>
                       ))}
+                    </div>
+                  </div>
+                )}
+
+                {!draft && !listening && !isBusy && (workspaceAskMessages.length > 0 || workspaceAskLoading) && (
+                  <div className="card no-print" style={{ maxWidth: 860, margin: "0 auto" }}>
+                    <div className="card-head">
+                      <div>
+                        <h3>Clinical Evidence &amp; Ask · {patientId || "GENERAL"}</h3>
+                        <span className="muted">
+                          {askIntent ? `Intent: ${askIntent.toUpperCase()} · ` : ""}
+                          Grounded in approved visits, Indian Drug Catalog &amp; ICD-10
+                        </span>
+                      </div>
+                      <div className="actions-inline">
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setConsultMode("scribe")}
+                        >
+                          Switch to Scribe
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setWorkspaceAskMessages([])}
+                        >
+                          Clear Thread
+                        </button>
+                      </div>
+                    </div>
+                    <div className="transcript-list" style={{ maxHeight: 460 }}>
+                      {workspaceAskMessages.map((m, i) => (
+                        <div key={i} className={`turn ${m.role === "doctor" ? "role-doctor" : "role-patient"}`}>
+                          <div className="turn-label">
+                            {m.role === "doctor" ? `DOCTOR${m.intent ? ` · ${m.intent.toUpperCase()}` : ""}` : "DOCTOR SCRIBE"}
+                          </div>
+                          {m.role === "doctor" ? (
+                            <div>{m.text}</div>
+                          ) : (
+                            <RichAgentContent text={m.text} blocks={m.blocks} />
+                          )}
+                        </div>
+                      ))}
+                      {workspaceAskLoading && (
+                        <div className="turn role-patient">
+                          <div className="turn-label">DOCTOR SCRIBE</div>
+                          <div className="qa-thinking-row">
+                            <span className="spinner-dot" />
+                            <span className="muted">Checking clinical tools &amp; records…</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2994,8 +3214,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Bottom Docked Composer (Consult tab only) */}
-        {tab === "consult" && (
+        {/* Bottom Docked Composer (Consult tab when active thread/draft/listening) */}
+        {tab === "consult" && (draft || listening || isBusy || pendingTranscript.length > 0 || workspaceAskMessages.length > 0 || workspaceAskLoading) && (
           <div className="composer-dock no-print">
             <div className="composer-box">
               {showContextMenu && (
