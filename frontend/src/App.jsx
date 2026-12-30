@@ -327,6 +327,18 @@ export default function App() {
   }, [composerText]);
 
   useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key !== "Escape") return;
+      if (expandedEvalSession) setExpandedEvalSession(null);
+      if (showTemplateModal) setShowTemplateModal(false);
+      if (mobileSidebarOpen) setMobileSidebarOpen(false);
+      if (mobileNavOpen) setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expandedEvalSession, showTemplateModal, mobileSidebarOpen, mobileNavOpen]);
+
+  useEffect(() => {
     fetch(`${API_BASE}/demos`)
       .then((r) => r.json())
       .then((d) => setDemos(d.cases || []))
@@ -3184,7 +3196,11 @@ export default function App() {
                   const activeEval = evalResults.find((x) => x.session_id === expandedEvalSession);
                   if (!activeEval) return null;
                   return (
-                    <aside className="eval-drawer no-print">
+                    <div
+                      className="eval-drawer-backdrop no-print"
+                      onClick={() => setExpandedEvalSession(null)}
+                    >
+                    <aside className="eval-drawer" onClick={(e) => e.stopPropagation()}>
                       <div className="eval-drawer-head">
                         <div>
                           <h3>{activeEval.session_id}</h3>
@@ -3232,6 +3248,7 @@ export default function App() {
                         })}
                       </div>
                     </aside>
+                    </div>
                   );
                 })()}
 
