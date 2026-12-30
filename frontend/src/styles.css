@@ -395,8 +395,8 @@ hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
 
 /* Bottom Docked Composer (Antigravity / Cursor style) */
 .composer-dock {
-  padding: 10px 24px 16px;
-  background: linear-gradient(to top, var(--bg) 70%, rgba(244, 246, 249, 0));
+  padding: 10px clamp(12px, 2.5vw, 24px) 16px;
+  background: linear-gradient(to top, var(--bg) 72%, transparent);
   position: relative;
 }
 .composer-box {
@@ -576,7 +576,10 @@ input:focus, select:focus, textarea:focus {
   color: var(--primary-hover);
   font-weight: 500;
   font-size: 0.88rem;
-  border: 1px solid #bae6fd;
+  border: 1px solid var(--primary-border);
+}
+[data-theme="dark"] .status-msg {
+  color: var(--text);
 }
 
 .listening-card {
@@ -1539,7 +1542,7 @@ input:focus, select:focus, textarea:focus {
   scrollbar-width: thin;
 }
 .slide-card {
-  flex: 0 0 310px;
+  flex: 0 0 min(310px, 82vw);
   scroll-snap-align: start;
   border-top: 3px solid var(--primary);
   transition: transform 0.16s ease, box-shadow 0.16s ease;
