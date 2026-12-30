@@ -12,4 +12,5 @@ aiosqlite>=0.20.0
 python-multipart>=0.0.12
 rapidfuzz>=3.10.0
 langfuse>=4.7,<5
+google-genai>=1.0.0
 pytest>=8.3.0
