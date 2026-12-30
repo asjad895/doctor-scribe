@@ -1,6 +1,6 @@
 """Modern Indian OPD & Agentic Clinical Prescription A4 PDF generator.
 
-Uses PyMuPDF (`fitz`) `insert_htmlbox` to compile a clean, NMC-compliant,
+Uses PyMuPDF (`pymupdf`) `insert_htmlbox` to compile a clean, NMC-compliant,
 generic-first A4 vector PDF. Never imports backend.harness.*.
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ import html
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-import fitz  # type: ignore
+import pymupdf  # type: ignore
 
 
 def _esc(val: Any) -> str:
@@ -149,7 +149,7 @@ def build_prescription_pdf(
     </div>
     """
 
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page(width=595, height=842)
-    page.insert_htmlbox(fitz.Rect(34, 30, 561, 812), body_html)
+    page.insert_htmlbox(pymupdf.Rect(34, 30, 561, 812), body_html)
     return doc.tobytes()
