@@ -628,6 +628,20 @@ def test_gemini_embedding_2_tool_and_admin_registry(monkeypatch) -> None:
     assert len(emb) == 1 and emb[0]["source_kind"] == "embedding"
 
 
+def test_all_api_endpoints_require_api_key_when_configured(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from backend.api import main as api_main
+
+    monkeypatch.setenv("DOCTOR_SCRIBE_API_KEY", "test-secret-key-123")
+    client = TestClient(api_main.app)
+
+    assert client.get("/api/health").status_code == 200
+    for path in ("/api/capabilities", "/api/demos", "/api/patients", "/api/admin/overview"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers={"x-api-key": "test-secret-key-123"}).status_code == 200
+
+
 def test_memory_store_and_prior_allergy_conflict_rule(tmp_path) -> None:
     from backend.background import post_approve_orchestrator, save_doctor_settings
     from backend.harness.evidence.rules import PriorAllergyConflictRule

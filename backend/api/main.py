@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import hmac
 import json
 import os
 from pathlib import Path
@@ -242,7 +243,7 @@ def _require_api_key(
     token = x_api_key
     if not token and authorization and authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
-    if token != expected:
+    if not token or not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Unauthorized: invalid or missing API key")
 
 
@@ -282,7 +283,7 @@ async def health() -> Dict[str, Any]:
     return {"status": "ok", "service": "doctor_scribe"}
 
 
-@app.get("/api/capabilities")
+@app.get("/api/capabilities", dependencies=[Depends(_require_api_key)])
 async def capabilities() -> Dict[str, Any]:
     """Scribe Exchange Protocol-style discovery endpoint."""
     from backend.harness.specialties import list_specialties
@@ -312,12 +313,12 @@ async def capabilities() -> Dict[str, Any]:
     }
 
 
-@app.get("/api/demos")
+@app.get("/api/demos", dependencies=[Depends(_require_api_key)])
 async def demos() -> Dict[str, Any]:
     return {"cases": DEMO_CASES}
 
 
-@app.get("/api/demos/audio")
+@app.get("/api/demos/audio", dependencies=[Depends(_require_api_key)])
 async def demo_audio() -> FileResponse:
     """Serve the real Hinglish 3-speaker benchmark WAV for live WebSocket stream testing."""
     wav_path = Path(__file__).resolve().parent.parent / "evals" / "results" / "audio" / "hinglish_3spk_clean.wav"
@@ -596,7 +597,7 @@ async def sep_stream_audio(websocket: WebSocket, session_id: str, doctor_id: str
         auth = websocket.headers.get("authorization") or ""
         if not token and auth.lower().startswith("bearer "):
             token = auth[7:].strip()
-        if token != expected:
+        if not token or not hmac.compare_digest(token, expected):
             await websocket.close(code=1008)
             return
     await websocket.accept()
