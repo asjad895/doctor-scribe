@@ -92,3 +92,20 @@
   - **Navbar & Footer UX:** Added clickable brand link (`#top`), `Demo Video` nav anchor (`#demo-video`), `scroll-margin-top: 76px` for sticky navbar offset, responsive mobile navbar collapse, and a 3-column Product Home footer (Brand + Non-SaMD/FHIR/Rule 65 badges, Product links, Workspace links).
   - **Product Logo, Dedicated Nav/Footer Colors & Light/Dark Theme Switch:** Generated and staged `frontend/public/images/doctor-scribe-logo.jpg` (wired into page favicon in `index.html`, navbar, footer, and workspace sidebar), added `--nav-bg`/`--footer-bg` theme-specific colors, and implemented persistent `light` / `dark` theme switching (`[data-theme="dark"]` + `localStorage`).
   - **Centered Hero Chat UX & Multi-Intent Ask Flow:** Upgraded `PatientQAAgent` (`backend/nodes/patient_qa.py`, `backend/prompts/extraction.py`, `backend/api/main.py`) with `lookup_icd10_code`, `intent` routing (`lookup`, `research`, `treat`, `explain`, `compare`), `POST /api/ask`, and empty-visit general Evidence support; added centered `.hero-chat-stage` pill composer + 5 intent chips + `Evidence | Scribe | Dictate` mode switcher in `frontend/`.
+
+## 2026-12-31
+
+### Responsive UI, Dark Mode & Clinical Safety Updates
+- **Widescreen & Mobile Responsive UI (`frontend/src/styles.css`, `frontend/src/App.jsx`):**
+  - Expanded fluid containers (`min(1380px, 94vw)` → `1560px` at `1720px+` on landing page; `min(1480px, 100%)` → `1680px` in workspace), added ambient radial backdrop glow, fluid `clamp()` hero typography, and defined missing `.hero-ctas` flex layout.
+  - Added mobile workspace topbar + slide-over `.sidebar` drawer (`< 900px`), mobile landing nav menu (`< 820px`), single-row scrollable `.segmented-tabs` / `.settings-subtabs`, and `.slide-card` mobile width cap.
+  - Fixed dark-mode contrast on `.showcase-card`, `.vital-tile.missing`, `.rx-table` hover, `.listening-card`, `.allergy-banner`, `.turn-time`, `.pill-warn`, `.pill-ok`, `.skeleton-line`, `.quote-mark`, `.status-msg`, and `.composer-dock` gradient fade.
+  - Added `.eval-drawer-backdrop` click-outside dismissal, global `Escape` key handler, `tabular-nums` alignment on tables/KPIs, full-width mobile `.admin-search-input`, thin scrollbars, smooth anchor scrolling (respecting `prefers-reduced-motion`), and `:focus-visible` outlines.
+  - Kept active `patientId` when selecting demo cases from the active composer's `+ Add Context → Demo case` menu (with `for {patientId}` hint) instead of silently switching patients.
+- **Deterministic Drug Conflict Guard (`backend/tools/rx_safety.py`, `backend/harness/evidence/rules.py`, `backend/graph.py`):**
+  - Added pure-stdlib `extract_salt_tokens()`, `find_duplicate_salts()`, and `find_allergy_conflicts()` (ordered tuples for deterministic generic-first matching).
+  - Wired `DrugConflictSafetyRule` into `build_default_ledger()` and added unit test `test_drug_conflict_safety_rule` in `backend/tests/test_core.py`.
+- **Deps & Deprecation Cleanup:**
+  - Replaced deprecated `import fitz` with `import pymupdf` in `backend/tools/pdf_export.py`.
+  - Added `google-genai>=1.0.0` to `backend/requirements.txt`.
+  - Verified: `vite build` clean and **`51/51 pytest`** passed (`test_core.py`, `test_nodes_and_graph.py`, `test_providers.py`).
