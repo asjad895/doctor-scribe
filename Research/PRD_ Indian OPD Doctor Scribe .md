@@ -1,13 +1,13 @@
 # **PRD: Indian OPD Doctor Scribe**
 
-Progent Forward Deployed Engineer (FDE) Assignment \| Version 1.0 (Draft for Review) \| Deadline: Wednesday, December 30, 2026, 11:59 PM IST
+Product Requirements Document (PRD) \| Version 1.0
 
 # **1\. Executive Summary & Context**
 
 * **Problem Statement:** "In a busy Indian OPD, a doctor may get only a few minutes with each patient, and a good part of that goes into writing. Build a doctor scribe that a doctor would want to keep using after the first day."  
-* **Alignment with Progent:** Progent builds the AI workforce for healthcare operations based on three tenets: "works like your best staff member", "your hospital stays in control", and "AI isn't good enough to deliver outcomes \[alone\]". Rather than building a generic conversational chatbot or an unconstrained Whisper-to-GPT summarizer, this product is an ambient, workflow-embedded, human-in-the-loop clinical copilot optimized for extreme turnaround speed, clinical safety, and doctor agency.  
-* **Assignment Deliverables:**  
-  * Hosted live web link kept active and accessible for a minimum of 1 week.  
+* **Product Philosophy:** Built around three core healthcare AI principles: "works like your best staff member", "your hospital stays in control", and "AI isn't good enough to deliver outcomes \[alone\]". Rather than building a generic conversational chatbot or an unconstrained Whisper-to-GPT summarizer, Doctor Scribe is an ambient, workflow-embedded, human-in-the-loop clinical copilot optimized for extreme turnaround speed, clinical safety, and doctor agency.  
+* **v1 Product Deliverables:**  
+  * Hosted live web application.  
   * Comprehensive documentation of design decisions and assumptions.  
   * Strict synthetic test environment with zero real patient data or Protected Health Information (PHI/PII).
 
@@ -79,12 +79,12 @@ Converts unstructured ambient dialog directly into standard Indian OPD sections:
 * Long-term persistent database storage for raw encounter audio or consultation histories.  
 * Deep specialty-specific templates outside General Practice and Internal Medicine.
 
-# **7\. Evaluation Alignment (Progent Review Criteria)**
+# **7\. Product Quality & Review Criteria**
 
 * **Research:** Grounded entirely in the edge cases of Indian healthcare delivery: 3-minute consultations, vernacular mixing, domestic brand catalogs, and standard Indian dosing syntax (1-0-1).  
 * **Approach:** Intentionally scoped around solving Day-1 abandonment by optimizing review velocity and minimizing cognitive load.  
 * **Depth:** Eschews generic conversational LLM wrappers in favor of deterministic UI validation, confidence highlighting, and clinical safety gates.  
-* **Product:** Bulletproof, zero-barrier execution designed for external evaluators to run synthetic custom clinical inputs without setup latency.
+* **Product:** Bulletproof, zero-barrier execution designed for clinicians and reviewers to run synthetic custom clinical inputs without setup latency.
 
 # **8\. Key Assumptions**
 
@@ -170,7 +170,7 @@ Converts unstructured ambient dialog directly into standard Indian OPD sections:
 * **Responsiveness & Layout:** Works smoothly on desktop (1280px+) and clinic tablets (768px+); high-contrast typography and amber `[VERIFY]` badges readable under bright clinic lighting.  
 * **Browser Compatibility:** Latest Chrome, Edge, and Safari (with Web Audio / MediaRecorder API graceful fallback).  
 * **Privacy & Zero Persistence:** Zero server-side storage of audio, transcripts, or patient identifiers; session state stays strictly in-memory for the demo.  
-* **Reliability & Availability:** Hosted live link maintained online with zero login wall for at least 7 days post-submission.
+* **Reliability & Availability:** Hosted live link maintained online with zero login wall for continuous 24/7 demo access.
 
 # **15\. Indian Prescription Compliance Checklist (Print-Ready Rx)**
 

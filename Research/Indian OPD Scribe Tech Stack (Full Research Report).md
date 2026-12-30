@@ -4,7 +4,7 @@ Do not build this product on an end-to-end **speech-to-speech (S2S)** model. You
 
 On zero-GPU open source, the empirical trade-off is blunt: genuinely free, commercially licensed open-source speech, diarization, and LLM components do exist, **but on commodity CPU-only cloud servers they cannot simultaneously satisfy your PRD's 5–8 second latency target and 12–15% Hinglish Word Error Rate (WER) target**. Worse, keeping a single always-on AWS Mumbai CPU VM running for a solo doctor costs roughly **₹11,700–₹12,187/month (\$125–\$130)**—about 6× more than Sarvam AI's India-sovereign diarized STT API (₹2,032/month with modeled silence trimming) and **49× more** than Groq's Whisper Large v3 Turbo plus Sarvam LLM stack (₹248/month, without diarization). Self-hosting becomes cheaper than APIs only when you move to **autoscaled GPUs** at hospital-network scale (roughly 500 doctors / \~1 million+ active audio minutes per month, based on [Simplismart's vendor GPU benchmarks](https://simplismart.ai/blog/voice-ai-models-indian-languages)).
 
-Given your December 30, 2026, 11:59 PM IST submission deadline, take a **two-track path**. Ship your hosted prototype with **zero out-of-pocket cost** using **Sarvam AI's ₹100 free signup credit** (\~64 VAD-trimmed, diarized 4-minute test consults pre-GST), automatic fallback to Groq/Gemini free tiers and pre-seeded Hinglish cases, and a **100% free MIT-licensed [Indian-Medicine-Dataset](https://github.com/junioralive/Indian-Medicine-Dataset) CSV** for deterministic ALL CAPS generic lookups and Rule 65 math. For real clinical scale, progress from per-minute APIs (1–100 doctors) to an autoscaled **AWS Mumbai (`ap-south-1`) GPU cluster** running Bodhan AI/AI4Bharat's [**Indic-Transcribe Flex (1.2B)**](https://indicstack.ai/models/bodhan-ai/indic-transcribe-flex) ahead of India's **May 13, 2027** full [DPDP Rules](https://dpdpactindia.in/dpdp-rules/) compliance deadline.
+To balance rapid v1 launch with clinical scale, take a **two-track path**. Ship your hosted prototype with **zero out-of-pocket cost** using **Sarvam AI's ₹100 free signup credit** (\~64 VAD-trimmed, diarized 4-minute test consults pre-GST), automatic fallback to Groq/Gemini free tiers and pre-seeded Hinglish cases, and a **100% free MIT-licensed [Indian-Medicine-Dataset](https://github.com/junioralive/Indian-Medicine-Dataset) CSV** for deterministic ALL CAPS generic lookups and Rule 65 math. For real clinical scale, progress from per-minute APIs (1–100 doctors) to an autoscaled **AWS Mumbai (`ap-south-1`) GPU cluster** running Bodhan AI/AI4Bharat's [**Indic-Transcribe Flex (1.2B)**](https://indicstack.ai/models/bodhan-ai/indic-transcribe-flex) ahead of India's **May 13, 2027** full [DPDP Rules](https://dpdpactindia.in/dpdp-rules/) compliance deadline.
 
 # **1\. Pipeline Architecture: Cascaded vs. Native Audio LLM vs. Speech-to-Speech**
 
@@ -224,7 +224,7 @@ Deploying clinical scribes in Indian healthcare facilities requires strict adher
 
 ## **Three Complete Recommended Architecture Stacks**
 
-### **Stack A — Zero-Cost, Zero-GPU Hosted Prototype (Deadline: Dec 30, 2026, 11:59 PM IST)**
+### **Stack A — Zero-Cost, Zero-GPU Hosted Prototype (Phase 1)**
 
 ```
 [Browser Client: MediaRecorder + Web Audio Opus @ 24 kbps]

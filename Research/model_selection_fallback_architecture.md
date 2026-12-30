@@ -1,10 +1,10 @@
 # Model Selection, Fallback Order & Use-Case Architecture
 
-**Project:** Indian OPD Doctor Scribe (Progent FDE Assignment)
+**Project:** Indian OPD Doctor Scribe
 
 **Target Stack:** API-First, Zero-GPU (Phase 1 Demo) → Autoscaled Open-Source GPU (Phase 2)
 
-**Last Updated:** December 29, 2026 | **Submission Deadline:** Wednesday, December 30, 2026, 11:59 PM IST
+**Last Updated:** December 29, 2026
 
 ## 1. Research Recommendations Summary
 
@@ -30,7 +30,7 @@ Based on late-2026 benchmarks, Indian clinical speech evaluations, and unit-econ
 | **Fallback 1** | **Google `Gemini Transcribe 1`** *(Batch)* or **`Gemini Transcribe Live 1`** *(Streaming)* | `300 RPD` / 100K TPM (batch); **Unlimited** RPD / 50K TPM (live) | **High-quota zero-cost failover** if Sarvam times out or credit exhausts; `Transcribe Live 1` supports live mic streaming. | No independent Hinglish drug-brand WER benchmarks yet; validate on 1–2 clips. | 
 | **Fallback 2** | **Groq (`whisper-large-v3-turbo`)** | Free tier (25 MB cap); paid `$0.04/hr` | **Fast LPU batch failover:** Ultra-low latency backup for clean English/Hinglish audio. | No speaker diarization; 10 s min billed per file (upload 1 single Opus file). | 
 | **Fallback 3** | **Google `Gemini 2.5 Flash Native Audio Dialog`** | **Unlimited** RPD / 1M TPM (Live API) | **Last-resort audio-in safety net** for demo availability. | Higher WER (\~23.1 avg OI-WER on Gemini 3 Flash); check retention terms before real PHI. | 
-| **Final Fallback** | **Manual Text Paste + Preloaded Demos** (FR-01) | ₹0 | **Reviewer guarantee:** Ensures Progent evaluators can always test custom or pre-seeded Hinglish consults without a mic. | N/A | 
+| **Final Fallback** | **Manual Text Paste + Preloaded Demos** (FR-01) | ₹0 | **Reviewer guarantee:** Ensures clinicians and reviewers can always test custom or pre-seeded Hinglish consults without a mic. | N/A | 
 
 ### B. LLM Extraction — Verbatim Transcript → Structured Rx JSON
 
@@ -87,4 +87,4 @@ When volume crosses \~100 doctors / \~1M+ active VAD minutes/month (AWS Mumbai `
 
 3. **Never Lose the Transcript:** If all LLM extractors fail, render the verbatim transcript in the UI with a manual retry button so zero spoken content is lost.
 
-4. **Synthetic Data Boundary:** Free-tier Gemini API keys are strictly for this synthetic Progent demo; verify paid-tier no-training terms and DPDP compliance before any real patient audio.
+4. **Synthetic Data Boundary:** Free-tier Gemini API keys are strictly for synthetic demo testing; verify paid-tier no-training terms and DPDP compliance before any real patient audio.
