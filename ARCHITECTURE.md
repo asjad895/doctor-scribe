@@ -2,6 +2,8 @@
 
 ![Doctor Scribe — Reusable Agentic Harness Architecture](assets/agentic_harness_arch.jpg)
 
+![Doctor Scribe — Agentic Harness Sequence Diagram](assets/agentic_harness_sequence.jpg)
+
 ## 1. End-to-End LangGraph Workflow (Recoverable + HITL)
 
 Every patient visit runs under a unique `thread_id` (`session_id`). LangGraph checkpoints state after **every node** so timeouts, retries, or refreshes never lose the transcript.
