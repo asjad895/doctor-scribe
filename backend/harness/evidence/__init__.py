@@ -2,6 +2,7 @@
 from backend.harness.evidence.ledger import EvidenceLedger
 from backend.harness.evidence.rules import (
     DrugAndRule65Rule,
+    DrugConflictSafetyRule,
     GroundingAndNegationRule,
     NonSaMDDiagnosisRule,
     PriorAllergyConflictRule,
@@ -9,6 +10,7 @@ from backend.harness.evidence.rules import (
 
 __all__ = [
     "DrugAndRule65Rule",
+    "DrugConflictSafetyRule",
     "EvidenceLedger",
     "GroundingAndNegationRule",
     "NonSaMDDiagnosisRule",

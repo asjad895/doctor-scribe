@@ -840,3 +840,42 @@ def test_lab_loinc_and_clinical_bench() -> None:
     bench = run_clinical_bench()
     assert bench["all_passed"] is True
     assert bench["total"] == 5
+
+
+def test_drug_conflict_safety_rule() -> None:
+    from backend.harness.evidence.rules import DrugConflictSafetyRule
+    from backend.tools.rx_safety import extract_salt_tokens
+
+    assert extract_salt_tokens("PARACETAMOL 500 MG + IBUPROFEN 400 MG") == [
+        "PARACETAMOL",
+        "IBUPROFEN",
+    ]
+
+    rule = DrugConflictSafetyRule()
+
+    # Clean prescription -> silent pass
+    clean = {
+        "allergies": [{"substance": "penicillin", "negated": True}],
+        "rx_items": [
+            {"drug_name": "Dolo 650", "generic_name": "PARACETAMOL 650 MG"},
+            {"drug_name": "Pan-D", "generic_name": "PANTOPRAZOLE 40 MG + DOMPERIDONE 30 MG"},
+        ],
+    }
+    assert rule.evaluate(clean, "") == []
+
+    # Active penicillin allergy vs Amoxicillin (class match) + duplicate PARACETAMOL salt
+    conflict_draft = {
+        "allergies": [{"substance": "penicillin", "negated": False}],
+        "rx_items": [
+            {"drug_name": "Augmentin 625", "generic_name": "AMOXICILLIN 500 MG + CLAVULANIC ACID 125 MG"},
+            {"drug_name": "Dolo 650", "generic_name": "PARACETAMOL 650 MG"},
+            {"drug_name": "Combiflam", "generic_name": "IBUPROFEN 400 MG + PARACETAMOL 325 MG"},
+        ],
+    }
+    findings = rule.evaluate(conflict_draft, "")
+    assert len(findings) == 2
+    assert conflict_draft["rx_items"][0]["needs_verify"] is True
+    assert "AMOXICILLIN" in conflict_draft["rx_items"][0]["verify_reason"]
+    assert conflict_draft["rx_items"][1]["needs_verify"] is True
+    assert conflict_draft["rx_items"][2]["needs_verify"] is True
+    assert "Duplicate salt PARACETAMOL" in conflict_draft["rx_items"][1]["verify_reason"]

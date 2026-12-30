@@ -10,6 +10,7 @@ from backend.tools.quote_verify import (
     verify_source_quote,
 )
 from backend.tools.rule65_math import calculate_total_quantity, infer_unit_label
+from backend.tools.rx_safety import find_allergy_conflicts, find_duplicate_salts
 
 
 _HOME_CARE_TERMS = {"warm fluids", "rest", "plenty of fluids", "steam", "salt water gargle", "hydration"}
@@ -182,4 +183,54 @@ class NonSaMDDiagnosisRule:
                         "reason": f"Diagnosis '{dx}' was not explicitly stated by the doctor — confirm before sign-off.",
                     }
                 )
+        return findings
+
+
+class DrugConflictSafetyRule:
+    """Flags current-visit allergy cross-reactivity and duplicate generic salts (silent pass)."""
+
+    name = "drug_conflict_safety"
+
+    def evaluate(self, draft: Dict[str, Any], raw_transcript_text: str) -> List[Dict[str, Any]]:
+        rx_items = draft.get("rx_items") or []
+        if not rx_items:
+            return []
+
+        findings: List[Dict[str, Any]] = []
+
+        # 1. Active (non-negated) allergies from today's consult vs prescribed drugs.
+        active_allergies: List[str] = []
+        for allergy in draft.get("allergies") or []:
+            if isinstance(allergy, dict) and not allergy.get("negated", False):
+                sub = str(allergy.get("substance") or "").strip()
+                if sub:
+                    active_allergies.append(sub)
+            elif isinstance(allergy, str) and allergy.strip():
+                active_allergies.append(allergy.strip())
+
+        if active_allergies:
+            for item in rx_items:
+                drug_text = f"{item.get('drug_name') or ''} {item.get('generic_name') or ''}".strip()
+                hits = find_allergy_conflicts(active_allergies, drug_text)
+                if hits:
+                    item["needs_verify"] = True
+                    reason = f"Allergy conflict ({', '.join(hits)}) — verify before sign-off"
+                    existing = item.get("verify_reason")
+                    item["verify_reason"] = f"{existing}; {reason}" if existing else reason
+                    findings.append({"rule": self.name, "field": "rx_items", "reason": reason})
+
+        # 2. Duplicate generic salts across multiple items in the same prescription.
+        for dup in find_duplicate_salts(rx_items):
+            indices = dup["indices"]
+            salt = dup["salt"]
+            drugs = dup["drugs"]
+            reason = f"Duplicate salt {salt} across {', '.join(drugs)} — check cumulative dose"
+            for idx in indices:
+                item = rx_items[idx]
+                item["needs_verify"] = True
+                existing = item.get("verify_reason")
+                if not existing or reason not in existing:
+                    item["verify_reason"] = f"{existing}; {reason}" if existing else reason
+            findings.append({"rule": self.name, "field": "rx_items", "reason": reason})
+
         return findings

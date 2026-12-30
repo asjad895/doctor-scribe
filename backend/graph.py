@@ -23,6 +23,7 @@ from backend.harness.evidence import (
     GroundingAndNegationRule,
     NonSaMDDiagnosisRule,
     PriorAllergyConflictRule,
+    DrugConflictSafetyRule,
 )
 from backend.harness.router import ProviderRouter
 from backend.nodes import (
@@ -88,6 +89,7 @@ def build_default_ledger(catalog: Optional[IndianDrugCatalog] = None) -> Evidenc
             DrugAndRule65Rule(cat),
             GroundingAndNegationRule(),
             PriorAllergyConflictRule(),
+            DrugConflictSafetyRule(),
             NonSaMDDiagnosisRule(),
         ]
     )
