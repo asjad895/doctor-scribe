@@ -28,6 +28,8 @@ Capture code-mixed **English, Hindi, and Hinglish** consultations across 2–4+ 
 
 ## Architecture &amp; Harness Layer
 
+![Doctor Scribe — Reusable Agentic Harness Architecture](assets/agentic_harness_arch.jpg)
+
 ```mermaid
 flowchart TD
     UI["React + Vite UI<br/>(Product Page / WS Stream / HITL Review / SOAP &amp; OPD Rx)"] --> API["FastAPI Thin Routes<br/>(REST + Scribe Exchange Protocol + WS Stream)"]
