@@ -3336,7 +3336,7 @@ export default function App() {
                   </button>
                   <button className="popover-item" onClick={() => setShowDemoPicker((v) => !v)}>
                     <span>Demo case</span>
-                    <span className="popover-tag">{demos.length}</span>
+                    <span className="popover-tag">{patientId.trim() ? `for ${patientId.trim()}` : demos.length}</span>
                   </button>
                   {showDemoPicker &&
                     demos.map((c) => (
@@ -3347,8 +3347,9 @@ export default function App() {
                         onClick={() => {
                           setShowContextMenu(false);
                           setShowDemoPicker(false);
-                          setPatientId(c.patient_id);
-                          runExtract(c.transcript, c.patient_id);
+                          const targetPid = patientId.trim() || c.patient_id;
+                          if (!patientId.trim()) setPatientId(targetPid);
+                          runExtract(c.transcript, targetPid);
                         }}
                       >
                         <span>{c.title}</span>
