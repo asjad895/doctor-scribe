@@ -895,7 +895,7 @@ export default function App() {
       setMetricRegistry(data.metric_registry || {});
       setEvalJob(data.latest_job || null);
       setSessionLogs(data.session_logs || []);
-      setRecentSessions(data.session_logs || []);
+      if (!dayValue) setRecentSessions(data.session_logs || []);
     } catch {
       setEvalResults([]);
       setSessionLogs([]);
@@ -2769,7 +2769,15 @@ export default function App() {
                   <div className="card-head">
                     <h3>Admin — Session Evaluations (On-Demand / By Day)</h3>
                     <div className="actions-inline">
-                      <input type="date" value={evalDay} onChange={(e) => setEvalDay(e.target.value)} />
+                      <input
+                        type="date"
+                        value={evalDay}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setEvalDay(v);
+                          runAdminEvals(v);
+                        }}
+                      />
                       <button className="btn btn-primary btn-sm" onClick={() => triggerFullAsyncEval(evalDay)}>
                         {evalJob && (evalJob.status === "queued" || evalJob.status === "running")
                           ? `Running (${evalJob.processed_sessions || 0}/${evalJob.total_sessions || 0})...`
