@@ -602,6 +602,32 @@ def test_evidence_linker_devanagari_to_roman_cross_script() -> None:
     assert ev["provisional_diagnosis.0"]["turn_index"] == 0
 
 
+def test_gemini_embedding_2_tool_and_admin_registry(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+
+    from backend.api import main as api_main
+    from backend.tools import semantic_lookup
+
+    def _fake_embed(texts, *, model="gemini-embedding-2", output_dimensionality=768, api_key=None):
+        assert model == "gemini-embedding-2"
+        # Query vector aligns with candidate 1 ('diabetes')
+        return [
+            [0.0, 1.0],
+            [1.0, 0.0],
+            [0.0, 0.95],
+        ]
+
+    monkeypatch.setattr(semantic_lookup, "embed_texts", _fake_embed)
+    hit = semantic_lookup.semantic_best_match("madhumeh", ["hypertension", "diabetes"], min_score=0.65)
+    assert hit is not None and hit["match"] == "diabetes"
+
+    client = TestClient(api_main.app)
+    ov = client.get("/api/admin/overview").json()
+    emb = [t for t in ov["tool_registry"] if t["name"] == "gemini_embedding_2"]
+    assert len(emb) == 1 and emb[0]["source_kind"] == "embedding"
+
+
 def test_memory_store_and_prior_allergy_conflict_rule(tmp_path) -> None:
     from backend.background import post_approve_orchestrator, save_doctor_settings
     from backend.harness.evidence.rules import PriorAllergyConflictRule

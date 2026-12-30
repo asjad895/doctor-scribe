@@ -125,6 +125,11 @@ def _build_app_tool_registry():
     class _NoOpParams(BaseModel):
         query: str = ""
 
+    class _SemanticParams(BaseModel):
+        query: str
+        candidates: List[str] = Field(default_factory=list)
+        min_score: float = 0.65
+
     reg = ToolRegistry()
     for name, desc in (
         ("drug_catalog_lookup", "Exact + RapidFuzz lookup on indian_medicine_data.csv (ALL CAPS salt)"),
@@ -175,6 +180,28 @@ def _build_app_tool_registry():
             recs = list_demo_ehr_bundles()
             return {"count": len(recs), "records": [{"bundle_id": r["bundle_id"], "patient_id": r["patient_id"]} for r in recs[-10:]]}
         raise ValueError(f"Unknown FHIR MCP tool: {tool}")
+
+    async def _embedding_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        from backend.tools.semantic_lookup import semantic_best_match
+
+        hit = await asyncio.to_thread(
+            semantic_best_match,
+            params["query"],
+            params.get("candidates") or [],
+            min_score=float(params.get("min_score") or 0.65),
+        )
+        return {"hit": hit}
+
+    reg.register(
+        ToolSpec(
+            name="gemini_embedding_2",
+            description="Semantic drug/ICD-10/evidence fallback via Gemini Embedding 2 (GEMINI_API_KEY)",
+            params_model=_SemanticParams,
+            handler=_embedding_handler,
+            source_kind="embedding",
+            timeout_seconds=8.0,
+        )
+    )
 
     register_mcp_tools(
         reg,
@@ -247,6 +274,7 @@ class SettingsRequest(BaseModel):
 class PatientAskRequest(BaseModel):
     question: str
     doctor_id: str = "DR-DEFAULT"
+    intent: Optional[str] = None
 
 
 @app.get("/api/health")
@@ -635,18 +663,9 @@ def delete_patient_qa_history(patient_id: str, doctor_id: str = "DR-DEFAULT") ->
 
 @app.post("/api/patients/{patient_id}/ask", dependencies=[Depends(_require_api_key)])
 async def ask_patient_history(patient_id: str, req: PatientAskRequest) -> Dict[str, Any]:
-    """Answer doctor questions via bounded multi-step ReAct agent over approved visits."""
+    """Answer doctor questions via bounded multi-step ReAct agent (visits + clinical tools + intents)."""
     _enforce_rate_limit(req.doctor_id)
     visits = get_patient_visits(req.doctor_id, patient_id)
-    if not visits:
-        msg = "No approved visit history found for this patient yet."
-        return {
-            "ok": True,
-            "patient_id": patient_id,
-            "answer": msg,
-            "blocks": [{"type": "markdown", "content": msg}],
-        }
-
     prior_chat = list_patient_qa_messages(req.doctor_id, patient_id, limit=12)
     try:
         result = await run_patient_qa_agent(
@@ -654,6 +673,7 @@ async def ask_patient_history(patient_id: str, req: PatientAskRequest) -> Dict[s
             question=req.question,
             visits=visits,
             chat_history=prior_chat,
+            intent=req.intent,
             router=_router,
         )
     except Exception as exc:
@@ -675,11 +695,18 @@ async def ask_patient_history(patient_id: str, req: PatientAskRequest) -> Dict[s
     return {
         "ok": True,
         "patient_id": patient_id,
+        "intent": req.intent,
         "provider": result.get("provider"),
         "answer": result["answer"],
         "blocks": result["blocks"],
         "visits_referenced": result["visits_referenced"],
     }
+
+
+@app.post("/api/ask", dependencies=[Depends(_require_api_key)])
+async def ask_clinical_workspace(req: PatientAskRequest, patient_id: str = "GENERAL") -> Dict[str, Any]:
+    """Workspace-level Ask endpoint supporting Evidence/Look up/Research/Treat/Explain/Compare."""
+    return await ask_patient_history(patient_id, req)
 
 
 @app.get("/api/settings", dependencies=[Depends(_require_api_key)])
