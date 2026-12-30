@@ -99,11 +99,12 @@ npm run build
 
 | Document | Purpose |
 | :--- | :--- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | LangGraph workflow, 3-tier memory, safety checks, Phase 1/1.5/2 roadmap |
+| [Live Architecture Site](https://asjad895.github.io/doctor-scribe/) | Interactive GitHub Pages site with Excalidraw &amp; Mermaid diagrams |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | LangGraph workflow, 3-tier memory, safety checks, Phase 1/1.5/2 roadmap |
 | [AGENTS.md](AGENTS.md) | Pilot checklist, architecture boundaries, clinical/security rules, 3-layer failure ratchet |
-| [SPEC.md](SPEC.md) | API endpoints, `EncounterDraft` schema, fallback chains, memory tiers |
-| [TOOL_REGISTRY_ARCH.md](TOOL_REGISTRY_ARCH.md) | `ToolRegistry`, `CircuitBreaker`, `MCPToolAdapter`, drug catalog search |
-| [EVALUATION_ARCH.md](EVALUATION_ARCH.md) | `DraftEvaluator` (10 deterministic + 2 AI Judge metrics), observability &amp; scheduling |
-| [STT_BENCHMARK.md](STT_BENCHMARK.md) | 6-case Indian multi-speaker/noisy STT benchmark &amp; `saaras:v4` results |
-| [PROGRESS.md](PROGRESS.md) | Chronological changelog &amp; verified milestones |
+| [docs/SPEC.md](docs/SPEC.md) | API endpoints, `EncounterDraft` schema, fallback chains, memory tiers |
+| [docs/TOOL_REGISTRY_ARCH.md](docs/TOOL_REGISTRY_ARCH.md) | `ToolRegistry`, `CircuitBreaker`, `MCPToolAdapter`, drug catalog search |
+| [docs/EVALUATION_ARCH.md](docs/EVALUATION_ARCH.md) | `DraftEvaluator` (10 deterministic + 2 AI Judge metrics), observability &amp; scheduling |
+| [docs/STT_BENCHMARK.md](docs/STT_BENCHMARK.md) | 6-case Indian multi-speaker/noisy STT benchmark &amp; `saaras:v4` results |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | Chronological changelog &amp; verified milestones |
 | [Research/open_source.md](Research/open_source.md) | Reference research on **Lipi**, **HealthChain**, &amp; **Mirobody** |
