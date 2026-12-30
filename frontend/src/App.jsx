@@ -2886,11 +2886,6 @@ export default function App() {
                         <span className="pill pill-ok">{adminOverview.ehr_records_count ?? 0} EHR record(s)</span>
                       </div>
                     </div>
-                    <div className="meta-row" style={{ marginBottom: 10 }}>
-                      <div><strong>STT Chain:</strong> {(adminOverview.stt_chain || []).join(" → ")}</div>
-                      <div><strong>LLM Chain:</strong> {(adminOverview.llm_chain || []).join(" → ")}</div>
-                      <div><strong>Blocked 20-RPD Models:</strong> {(adminOverview.blocked_primary_models || []).join(", ")}</div>
-                    </div>
                     <table className="rx-table">
                       <thead>
                         <tr>
