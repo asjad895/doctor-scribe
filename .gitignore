@@ -1,0 +1,29 @@
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Local SQLite & Runtime Data
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+traces.jsonl
+backend/data/demo_ehr_fhir.json
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,873 @@
+"""Thin FastAPI routes for Doctor Scribe (no business logic, no secrets exposed)."""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+import json
+import os
+from pathlib import Path
+import uuid
+from typing import Any, AsyncIterator, Dict, List, Optional
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from langgraph.types import Command
+from pydantic import BaseModel, Field
+
+from backend.background import (
+    append_patient_qa_message,
+    clear_patient_qa_messages,
+    create_eval_job,
+    delete_doctor_memory,
+    get_doctor_keyterms,
+    get_doctor_settings,
+    get_eval_job,
+    get_latest_eval_job,
+    get_patient_visits,
+    get_session_detail,
+    list_doctor_memory,
+    list_eval_reports,
+    list_patient_qa_messages,
+    list_patients,
+    list_session_logs,
+    log_session_event,
+    post_approve_orchestrator,
+    save_doctor_settings,
+    save_eval_report,
+    update_eval_job,
+)
+from backend.demos import DEMO_CASES
+from backend.evals.evaluator import DraftEvaluator
+from backend.graph import build_langgraph_config, open_scribe_graph
+from backend.harness.governance.budget import EncounterBudgetTracker
+from backend.harness.governance.policy import BLOCKED_PRIMARY_MODELS, PolicyEngine
+from backend.harness.governance.rate_limit import SlidingWindowRateLimiter
+from backend.harness.memory import SQLiteClinicalMemoryStore
+from backend.harness.router import ProviderRouter
+from backend.nodes import run_patient_qa_agent, transcribe_audio
+from backend.prompts import LAB_OCR_SYSTEM_PROMPT
+from backend.providers.factory import ProviderFactory
+
+_router = ProviderRouter()
+_memory_store = SQLiteClinicalMemoryStore()
+
+
+@asynccontextmanager
+async def _lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
+    async with open_scribe_graph(router=_router) as compiled_graph:
+        fastapi_app.state.graph = compiled_graph
+        yield
+
+
+app = FastAPI(title="Doctor Scribe API", version="0.1.0", lifespan=_lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Trace-Id", "Retry-After"],
+)
+
+
+@app.middleware("http")
+async def attach_trace_id(request: Request, call_next: Any) -> Any:
+    trace_id = request.headers.get("X-Trace-Id") or f"trc_{uuid.uuid4().hex[:10]}"
+    request.state.trace_id = trace_id
+    response = await call_next(request)
+    response.headers["X-Trace-Id"] = trace_id
+    return response
+
+
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    trace_id = getattr(request.state, "trace_id", f"trc_{uuid.uuid4().hex[:10]}")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "ok": False,
+            "error_code": f"HTTP_{exc.status_code}",
+            "message": str(exc.detail),
+            "trace_id": trace_id,
+        },
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    trace_id = getattr(request.state, "trace_id", f"trc_{uuid.uuid4().hex[:10]}")
+    return JSONResponse(
+        status_code=500,
+        content={
+            "ok": False,
+            "error_code": "INTERNAL_ERROR",
+            "message": "An unexpected error occurred. Share the trace_id with support.",
+            "trace_id": trace_id,
+        },
+    )
+
+_policy = PolicyEngine()
+_rate_limiter = SlidingWindowRateLimiter(window_seconds=60.0)
+
+
+def _build_app_tool_registry():
+    from backend.harness.tools.mcp_adapter import MCPServerConfig, register_mcp_tools
+    from backend.harness.tools.registry import ToolRegistry, ToolSpec
+    from backend.tools.fhir_ehr_store import list_demo_ehr_bundles, save_fhir_bundle_to_demo_ehr
+    from backend.tools.icd10_lookup import lookup_icd10
+    from backend.tools.lab_loinc import normalize_lab_indicator
+
+    class _NoOpParams(BaseModel):
+        query: str = ""
+
+    reg = ToolRegistry()
+    for name, desc in (
+        ("drug_catalog_lookup", "Exact + RapidFuzz lookup on indian_medicine_data.csv (ALL CAPS salt)"),
+        ("rule65_math", "Deterministic Rule 65(10)(c) dispensing quantity calculator"),
+        ("quote_verify", "Verbatim source_quote & English/Hinglish negation-flip check"),
+        ("evidence_linker", "Deterministic field-to-transcript turn & timestamp linker"),
+    ):
+        async def _noop(params: Dict[str, Any], _n: str = name) -> Dict[str, Any]:
+            return {"tool": _n, "status": "inline_deterministic"}
+
+        reg.register(ToolSpec(name=name, description=desc, params_model=_NoOpParams, handler=_noop, source_kind="native"))
+
+    async def _icd10_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        hit = lookup_icd10(str(params.get("query") or ""))
+        return {"query": params.get("query") or "", "match": hit}
+
+    reg.register(
+        ToolSpec(
+            name="icd10_lookup",
+            description="Deterministic ICD-10 diagnosis coding for FHIR Condition & ABDM readiness",
+            params_model=_NoOpParams,
+            handler=_icd10_handler,
+            source_kind="native",
+        )
+    )
+
+    async def _lab_loinc_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        return normalize_lab_indicator(str(params.get("query") or ""), value=None)
+
+    reg.register(
+        ToolSpec(
+            name="lab_loinc_normalize",
+            description="LOINC & UCUM standardization for lab report indicators",
+            params_model=_NoOpParams,
+            handler=_lab_loinc_handler,
+            source_kind="native",
+        )
+    )
+
+    async def _fhir_mcp_caller(server_id: str, tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        if tool == "save_bundle":
+            return save_fhir_bundle_to_demo_ehr(
+                args.get("bundle") or {},
+                patient_id=str(args.get("patient_id") or "PAT-UNKNOWN"),
+                session_id=str(args.get("session_id") or ""),
+            )
+        if tool == "list_records":
+            recs = list_demo_ehr_bundles()
+            return {"count": len(recs), "records": [{"bundle_id": r["bundle_id"], "patient_id": r["patient_id"]} for r in recs[-10:]]}
+        raise ValueError(f"Unknown FHIR MCP tool: {tool}")
+
+    register_mcp_tools(
+        reg,
+        MCPServerConfig(
+            server_id="fhir_ehr",
+            url="local://backend/data/demo_ehr_fhir.json",
+            allowed_tools=["save_bundle", "list_records"],
+            timeout_seconds=5.0,
+        ),
+        _fhir_mcp_caller,
+    )
+    return reg
+
+
+_tool_registry = _build_app_tool_registry()
+
+
+def _enforce_rate_limit(doctor_id: str) -> None:
+    settings = get_doctor_settings(doctor_id)
+    max_rpm = int(settings.get("rate_limit_rpm") or 2)
+    allowed, retry_after = _rate_limiter.allow(doctor_id, max_requests=max_rpm)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded ({max_rpm} req/min). Try again in {retry_after}s.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _require_api_key(
+    x_api_key: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
+) -> None:
+    """Enforce API auth whenever DOCTOR_SCRIBE_API_KEY is configured."""
+    expected = os.getenv("DOCTOR_SCRIBE_API_KEY")
+    if not expected:
+        return
+    token = x_api_key
+    if not token and authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    if token != expected:
+        raise HTTPException(status_code=401, detail="Unauthorized: invalid or missing API key")
+
+
+class ExtractRequest(BaseModel):
+    session_id: Optional[str] = None
+    patient_id: str
+    doctor_id: str = "DR-DEFAULT"
+    transcript: List[Dict[str, Any]]
+    use_triage: bool = False
+
+
+class ApproveRequest(BaseModel):
+    session_id: str
+    doctor_id: str = "DR-DEFAULT"
+    patient_id: str = "PAT-DEMO-001"
+    raw_draft: Dict[str, Any] = Field(default_factory=dict)
+    approved_draft: Dict[str, Any]
+
+
+class WhatsAppExportRequest(BaseModel):
+    draft: Dict[str, Any]
+    language: str = "en"
+
+
+class SettingsRequest(BaseModel):
+    settings: Dict[str, Any]
+
+
+class PatientAskRequest(BaseModel):
+    question: str
+    doctor_id: str = "DR-DEFAULT"
+
+
+@app.get("/api/health")
+async def health() -> Dict[str, Any]:
+    return {"status": "ok", "service": "doctor_scribe"}
+
+
+@app.get("/api/capabilities")
+async def capabilities() -> Dict[str, Any]:
+    """Scribe Exchange Protocol-style discovery endpoint."""
+    from backend.harness.specialties import list_specialties
+    from backend.tools.evidence_linker import _SYNONYMS as EVIDENCE_SYNONYMS
+
+    return {
+        "protocol": "scribe-exchange-protocol/v1-alpha",
+        "service": "doctor_scribe",
+        "languages": ["en-IN", "hi-IN", "hinglish"],
+        "specialties": list_specialties(),
+        "templates": ["general_opd", "pediatric", "follow_up"],
+        "export_formats": ["print_a4", "whatsapp", "fhir_r4_bundle"],
+        "evidence_synonyms": {k: list(v) for k, v in EVIDENCE_SYNONYMS.items()},
+        "endpoints": {
+            "create_session": "/api/sep/sessions",
+            "get_session": "/api/sep/sessions/{session_id}",
+            "stream_audio": "/api/sep/sessions/{session_id}/audio",
+            "export_fhir": "/api/export/fhir",
+        },
+        "features": {
+            "diarization": True,
+            "timestamps": True,
+            "rule65_dispensing_math": True,
+            "all_caps_generic_salt": True,
+            "hitl_approval_gate": True,
+        },
+    }
+
+
+@app.get("/api/demos")
+async def demos() -> Dict[str, Any]:
+    return {"cases": DEMO_CASES}
+
+
+@app.get("/api/demos/audio")
+async def demo_audio() -> FileResponse:
+    """Serve the real Hinglish 3-speaker benchmark WAV for live WebSocket stream testing."""
+    wav_path = Path(__file__).resolve().parent.parent / "evals" / "results" / "audio" / "hinglish_3spk_clean.wav"
+    if not wav_path.exists():
+        raise HTTPException(status_code=404, detail="Demo audio file not found")
+    return FileResponse(str(wav_path), media_type="audio/wav", filename="hinglish_3spk_clean.wav")
+
+
+@app.post("/api/transcribe", dependencies=[Depends(_require_api_key)])
+async def transcribe(file: UploadFile = File(...), doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    _enforce_rate_limit(doctor_id)
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio upload")
+    result = await transcribe_audio(
+        audio_bytes,
+        router=_router,
+        mime_type=file.content_type or "audio/webm",
+        extra_keyterms=get_doctor_keyterms(doctor_id),
+    )
+    return {"session_id": f"ses_{uuid.uuid4().hex[:8]}", **result}
+
+
+@app.post("/api/labs/extract", dependencies=[Depends(_require_api_key)])
+async def extract_lab_report(
+    file: UploadFile = File(...),
+    doctor_id: str = "DR-DEFAULT",
+    patient_id: str = "PAT-DEMO-001",
+) -> Dict[str, Any]:
+    """Extract lab readings from image/PDF/text and normalize to LOINC & UCUM."""
+    import base64
+    import json
+    from backend.tools.lab_loinc import normalize_lab_indicator, parse_lab_report_text
+
+    _enforce_rate_limit(doctor_id)
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty lab report upload")
+
+    mime = file.content_type or "image/png"
+    filename = file.filename or "lab_report"
+
+    # Fast deterministic path for plain-text lab uploads
+    if mime.startswith("text/") or filename.lower().endswith(".txt"):
+        text_body = raw_bytes.decode("utf-8", errors="ignore")
+        parsed = parse_lab_report_text(text_body)
+        if parsed:
+            return {"ok": True, "patient_id": patient_id, "filename": filename, "results": parsed, "source": "deterministic_text"}
+
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY missing for multimodal lab OCR.")
+
+    import litellm  # type: ignore
+
+    litellm.drop_params = True
+    b64 = base64.b64encode(raw_bytes).decode("ascii")
+    resp = await litellm.acompletion(
+        model="gemini/gemini-3.1-flash-lite",
+        api_key=api_key,
+        response_format={"type": "json_object"},
+        timeout=12.0,
+        messages=[
+            {"role": "system", "content": LAB_OCR_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": f"Extract lab results from {filename}:"},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                ],
+            },
+        ],
+    )
+    raw_json = json.loads(resp.choices[0].message.content or "{}")
+    normalized = [
+        {
+            **normalize_lab_indicator(item.get("test_name", ""), item.get("value"), item.get("unit")),
+            "flag": item.get("flag"),
+        }
+        for item in (raw_json.get("results") or [])
+        if isinstance(item, dict)
+    ]
+    return {"ok": True, "patient_id": patient_id, "filename": filename, "results": normalized, "source": "gemini_ocr"}
+
+
+@app.post("/api/extract", dependencies=[Depends(_require_api_key)])
+async def extract(req: ExtractRequest, request: Request) -> Dict[str, Any]:
+    _enforce_rate_limit(req.doctor_id)
+    session_id = req.session_id or f"ses_{uuid.uuid4().hex[:8]}"
+    config = build_langgraph_config(
+        session_id=session_id,
+        doctor_id=req.doctor_id,
+        patient_id=req.patient_id,
+    )
+    mem_ctx = _memory_store.load_consult_context(req.doctor_id, req.patient_id)
+    state = await request.app.state.graph.ainvoke(
+        {
+            "session_id": session_id,
+            "doctor_id": req.doctor_id,
+            "patient_id": req.patient_id,
+            "transcript": req.transcript,
+            "use_triage": req.use_triage,
+            "doctor_preferences": mem_ctx.doctor_preferences,
+            "patient_history": mem_ctx.patient_history,
+            "prior_context": mem_ctx.to_ui_summary(),
+        },
+        config=config,
+    )
+    draft = state.get("draft")
+    error = state.get("error")
+    ok = draft is not None
+    log_session_event(
+        session_id=session_id,
+        doctor_id=req.doctor_id,
+        patient_id=req.patient_id,
+        status="draft" if ok else "failed",
+        provider=((draft or {}).get("audit") or {}).get("llm_provider"),
+        error=error,
+        draft=draft,
+    )
+    return {
+        "session_id": session_id,
+        "ok": ok,
+        "draft": draft,
+        "findings": state.get("findings") or [],
+        "repair_count": int(state.get("repair_count") or 0),
+        "error": error,
+    }
+
+
+@app.post("/api/approve", dependencies=[Depends(_require_api_key)])
+async def approve(
+    req: ApproveRequest, request: Request, background_tasks: BackgroundTasks
+) -> Dict[str, Any]:
+    approved = dict(req.approved_draft)
+    approved["doctor_approved"] = True
+    config = build_langgraph_config(
+        session_id=req.session_id,
+        doctor_id=req.doctor_id,
+        patient_id=req.patient_id,
+    )
+    try:
+        await request.app.state.graph.ainvoke(
+            Command(resume={"doctor_approved": True, "approved_draft": approved}),
+            config=config,
+        )
+    except Exception:
+        # Still persist approval even if resuming a pre-graph session_id.
+        pass
+    log_session_event(
+        session_id=req.session_id,
+        doctor_id=req.doctor_id,
+        patient_id=req.patient_id,
+        status="approved",
+        provider=(approved.get("audit") or {}).get("llm_provider"),
+    )
+    background_tasks.add_task(
+        post_approve_orchestrator,
+        session_id=req.session_id,
+        doctor_id=req.doctor_id,
+        patient_id=req.patient_id,
+        raw_draft=req.raw_draft,
+        approved_draft=approved,
+    )
+    return {"ok": True, "session_id": req.session_id, "doctor_approved": True, "draft": approved}
+
+
+@app.post("/api/export/whatsapp", dependencies=[Depends(_require_api_key)])
+async def export_whatsapp(req: WhatsAppExportRequest) -> Dict[str, Any]:
+    allowed, reason = _policy.check_export_allowed(req.draft, "whatsapp")
+    if not allowed:
+        raise HTTPException(status_code=403, detail=reason)
+
+    lines = ["*Prescription Summary*"]
+    for item in req.draft.get("rx_items") or []:
+        generic = item.get("generic_name") or ""
+        name = f"{item.get('drug_name')} ({generic})" if generic else item.get("drug_name")
+        notes = (item.get("notes") or "").strip()
+        note_suffix = f" — {notes}" if notes else ""
+        lines.append(
+            f"- {name}: {item.get('frequency') or ''} {item.get('timing') or ''} for {item.get('duration') or ''}{note_suffix}".strip()
+        )
+    if req.draft.get("advice"):
+        lines.append("\nAdvice: " + "; ".join(req.draft["advice"]))
+    if req.draft.get("follow_up"):
+        lines.append(f"Follow-up: {req.draft['follow_up']}")
+    return {"ok": True, "text": "\n".join(lines)}
+
+
+@app.post("/api/export/fhir", dependencies=[Depends(_require_api_key)])
+async def export_fhir(req: WhatsAppExportRequest) -> Dict[str, Any]:
+    """Export a doctor-approved draft as a FHIR R4 Bundle via MCPToolAdapter (`mcp.fhir_ehr.save_bundle`)."""
+    allowed, reason = _policy.check_export_allowed(req.draft, "fhir")
+    if not allowed:
+        raise HTTPException(status_code=403, detail=reason)
+    from backend.tools.fhir_export import build_fhir_bundle, validate_fhir_bundle
+
+    pid = str(req.draft.get("patient_id") or "PAT-DEMO-001")
+    sid = str(req.draft.get("session_id") or "")
+    bundle = build_fhir_bundle(req.draft, patient_id=pid)
+    validation_errors = validate_fhir_bundle(bundle)
+    exec_res = await _tool_registry.execute(
+        "mcp.fhir_ehr.save_bundle",
+        {"arguments": {"bundle": bundle, "patient_id": pid, "session_id": sid}},
+    )
+    return {
+        "ok": exec_res.ok,
+        "saved_to_ehr": exec_res.ok,
+        "ehr_result": exec_res.data,
+        "ehr_error": exec_res.error,
+        "bundle": bundle,
+        "validation_errors": validation_errors,
+    }
+
+
+@app.post("/api/export/pdf", dependencies=[Depends(_require_api_key)])
+async def export_pdf(req: WhatsAppExportRequest, doctor_id: str = "DR-DEFAULT") -> Response:
+    """Generate and download a modern A4 clinical Rx PDF for a doctor-approved draft."""
+    allowed, reason = _policy.check_export_allowed(req.draft, "pdf")
+    if not allowed:
+        raise HTTPException(status_code=403, detail=reason)
+    from backend.tools.pdf_export import build_prescription_pdf
+
+    pid = str(req.draft.get("patient_id") or "PAT-DEMO-001")
+    sid = str(req.draft.get("session_id") or "")
+    pdf_bytes = build_prescription_pdf(
+        req.draft,
+        get_doctor_settings(doctor_id),
+        session_id=sid,
+        patient_id=pid,
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="rx_{pid}.pdf"'},
+    )
+
+
+@app.post("/api/sep/sessions", dependencies=[Depends(_require_api_key)])
+async def sep_create_session(req: ExtractRequest, request: Request) -> Dict[str, Any]:
+    """Scribe Exchange Protocol: create & process a session using standard payload."""
+    return await extract(req, request)
+
+
+@app.get("/api/sep/sessions/{session_id}", dependencies=[Depends(_require_api_key)])
+def sep_get_session(session_id: str) -> Dict[str, Any]:
+    """Scribe Exchange Protocol: fetch session status, draft, and approved FHIR bundle."""
+    detail = get_session_detail(session_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Session not found")
+    draft = detail.get("draft") or {}
+    out: Dict[str, Any] = {
+        "protocol": "scribe-exchange-protocol/v1-alpha",
+        "session_id": detail["session_id"],
+        "doctor_id": detail["doctor_id"],
+        "patient_id": detail["patient_id"],
+        "status": detail["status"],
+        "draft": draft,
+    }
+    if draft.get("doctor_approved"):
+        from backend.tools.fhir_export import build_fhir_bundle
+
+        out["fhir_bundle"] = build_fhir_bundle(draft, patient_id=detail["patient_id"])
+    return out
+
+
+_MAX_WS_AUDIO_BYTES = 25 * 1024 * 1024
+
+
+@app.websocket("/api/sep/sessions/{session_id}/audio")
+async def sep_stream_audio(websocket: WebSocket, session_id: str, doctor_id: str = "DR-DEFAULT") -> None:
+    """Scribe Exchange Protocol: real-time WebSocket audio chunk streaming."""
+    expected = os.getenv("DOCTOR_SCRIBE_API_KEY")
+    if expected:
+        token = websocket.headers.get("x-api-key") or websocket.query_params.get("api_key")
+        auth = websocket.headers.get("authorization") or ""
+        if not token and auth.lower().startswith("bearer "):
+            token = auth[7:].strip()
+        if token != expected:
+            await websocket.close(code=1008)
+            return
+    await websocket.accept()
+    chunks: List[bytes] = []
+    total_bytes = 0
+    mime_type = "audio/webm"
+    try:
+        while True:
+            msg = await websocket.receive()
+            if msg.get("bytes") is not None:
+                data = msg["bytes"]
+                if data:
+                    if total_bytes + len(data) > _MAX_WS_AUDIO_BYTES:
+                        await websocket.send_json({"type": "error", "detail": "Audio stream exceeds 25 MB limit."})
+                        await websocket.close(code=1009)
+                        return
+                    chunks.append(data)
+                    total_bytes += len(data)
+                    await websocket.send_json(
+                        {"type": "ack", "session_id": session_id, "chunks": len(chunks), "bytes": total_bytes}
+                    )
+            elif msg.get("text") is not None:
+                payload = json.loads(msg["text"] or "{}")
+                if payload.get("mime_type"):
+                    mime_type = str(payload["mime_type"])
+                if payload.get("type") == "stop":
+                    audio_bytes = b"".join(chunks)
+                    if not audio_bytes:
+                        await websocket.send_json({"type": "error", "detail": "No audio chunks received."})
+                    else:
+                        result = await transcribe_audio(
+                            audio_bytes,
+                            router=_router,
+                            mime_type=mime_type,
+                            extra_keyterms=get_doctor_keyterms(doctor_id),
+                        )
+                        await websocket.send_json({"type": "transcript", "session_id": session_id, **result})
+                    await websocket.close()
+                    return
+    except WebSocketDisconnect:
+        return
+
+
+@app.get("/api/patients", dependencies=[Depends(_require_api_key)])
+def get_patients(doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    return {"patients": list_patients(doctor_id)}
+
+
+@app.get("/api/patients/{patient_id}", dependencies=[Depends(_require_api_key)])
+def get_patient_detail(patient_id: str, doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    return {"patient_id": patient_id, "visits": get_patient_visits(doctor_id, patient_id)}
+
+
+@app.get("/api/patients/{patient_id}/ask", dependencies=[Depends(_require_api_key)])
+def get_patient_qa_history(patient_id: str, doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    return {"patient_id": patient_id, "messages": list_patient_qa_messages(doctor_id, patient_id)}
+
+
+@app.delete("/api/patients/{patient_id}/ask", dependencies=[Depends(_require_api_key)])
+def delete_patient_qa_history(patient_id: str, doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    cleared = clear_patient_qa_messages(doctor_id, patient_id)
+    return {"ok": True, "patient_id": patient_id, "cleared": cleared}
+
+
+@app.post("/api/patients/{patient_id}/ask", dependencies=[Depends(_require_api_key)])
+async def ask_patient_history(patient_id: str, req: PatientAskRequest) -> Dict[str, Any]:
+    """Answer doctor questions via bounded multi-step ReAct agent over approved visits."""
+    _enforce_rate_limit(req.doctor_id)
+    visits = get_patient_visits(req.doctor_id, patient_id)
+    if not visits:
+        msg = "No approved visit history found for this patient yet."
+        return {
+            "ok": True,
+            "patient_id": patient_id,
+            "answer": msg,
+            "blocks": [{"type": "markdown", "content": msg}],
+        }
+
+    prior_chat = list_patient_qa_messages(req.doctor_id, patient_id, limit=12)
+    try:
+        result = await run_patient_qa_agent(
+            patient_id=patient_id,
+            question=req.question,
+            visits=visits,
+            chat_history=prior_chat,
+            router=_router,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Patient Q&A failed: {exc}")
+
+    append_patient_qa_message(
+        doctor_id=req.doctor_id,
+        patient_id=patient_id,
+        role="doctor",
+        content=req.question,
+    )
+    append_patient_qa_message(
+        doctor_id=req.doctor_id,
+        patient_id=patient_id,
+        role="agent",
+        content=result["answer"],
+        blocks=result["blocks"],
+    )
+    return {
+        "ok": True,
+        "patient_id": patient_id,
+        "provider": result.get("provider"),
+        "answer": result["answer"],
+        "blocks": result["blocks"],
+        "visits_referenced": result["visits_referenced"],
+    }
+
+
+@app.get("/api/settings", dependencies=[Depends(_require_api_key)])
+def get_settings(doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    return {"doctor_id": doctor_id, "settings": get_doctor_settings(doctor_id)}
+
+
+@app.put("/api/settings", dependencies=[Depends(_require_api_key)])
+def put_settings(req: SettingsRequest, doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    saved = save_doctor_settings(doctor_id, req.settings)
+    return {"ok": True, "doctor_id": doctor_id, "settings": saved}
+
+
+class EvalRunRequest(BaseModel):
+    day: Optional[str] = None
+    doctor_id: str = "DR-DEFAULT"
+    include_judges: bool = True
+
+
+async def _run_eval_job_background(
+    *,
+    job_id: str,
+    doctor_id: str,
+    day: Optional[str],
+    include_judges: bool,
+) -> None:
+    """Non-blocking background eval runner (plugs into Prefect/DBOS in Phase 2)."""
+    evaluator = DraftEvaluator()
+    visits_to_eval: List[tuple[str, Dict[str, Any]]] = []
+    for p in list_patients(doctor_id):
+        pid = p["patient_id"]
+        for visit in get_patient_visits(doctor_id, pid):
+            created = str(visit.get("created_at") or "")
+            if day and not created.startswith(day):
+                continue
+            visits_to_eval.append((pid, visit))
+
+    update_eval_job(job_id, status="running", total_sessions=len(visits_to_eval), processed_sessions=0)
+    try:
+        processed = 0
+        for pid, visit in visits_to_eval:
+            report = await evaluator.evaluate_with_judges(
+                visit["draft"],
+                session_id=visit["session_id"],
+                doctor_id=doctor_id,
+                patient_id=pid,
+                include_judges=include_judges,
+            )
+            data = report.to_dict()
+            save_eval_report(
+                session_id=visit["session_id"],
+                doctor_id=doctor_id,
+                patient_id=pid,
+                created_at=str(visit.get("created_at") or ""),
+                passed=bool(data["passed"]),
+                metrics=data["metrics"],
+                judges_run=include_judges,
+            )
+            processed += 1
+            update_eval_job(job_id, processed_sessions=processed)
+        update_eval_job(job_id, status="completed", processed_sessions=processed, finished=True)
+    except Exception as exc:
+        update_eval_job(job_id, status="failed", error=str(exc), finished=True)
+
+
+@app.post("/api/admin/evals/run", status_code=202, dependencies=[Depends(_require_api_key)])
+async def start_admin_evals(
+    req: EvalRunRequest, background_tasks: BackgroundTasks
+) -> Dict[str, Any]:
+    """Queue a non-blocking full evaluation run (10 deterministic + optional LLM judges)."""
+    job_id = f"eval_{uuid.uuid4().hex[:8]}"
+    job = create_eval_job(
+        job_id=job_id,
+        doctor_id=req.doctor_id,
+        day=req.day,
+        include_judges=req.include_judges,
+    )
+    background_tasks.add_task(
+        _run_eval_job_background,
+        job_id=job_id,
+        doctor_id=req.doctor_id,
+        day=req.day,
+        include_judges=req.include_judges,
+    )
+    return {"ok": True, **job}
+
+
+@app.get("/api/admin/evals/jobs/{job_id}", dependencies=[Depends(_require_api_key)])
+def admin_eval_job_status(job_id: str) -> Dict[str, Any]:
+    job = get_eval_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Eval job '{job_id}' not found")
+    return job
+
+
+@app.get("/api/admin/evals", dependencies=[Depends(_require_api_key)])
+def admin_evals(doctor_id: str = "DR-DEFAULT", day: Optional[str] = None) -> Dict[str, Any]:
+    """Return deterministic + cached full eval reports (never blocks on LLM judges)."""
+    evaluator = DraftEvaluator()
+    cached = list_eval_reports(doctor_id)
+    rows: List[Dict[str, Any]] = []
+    for p in list_patients(doctor_id):
+        pid = p["patient_id"]
+        for visit in get_patient_visits(doctor_id, pid):
+            created = str(visit.get("created_at") or "")
+            if day and not created.startswith(day):
+                continue
+            sid = visit["session_id"]
+            if sid in cached:
+                rows.append(
+                    {
+                        "session_id": sid,
+                        "patient_id": pid,
+                        "created_at": created,
+                        "passed": cached[sid]["passed"],
+                        "judges_run": cached[sid]["judges_run"],
+                        "metrics": cached[sid]["metrics"],
+                    }
+                )
+            else:
+                report = evaluator.evaluate(
+                    visit["draft"],
+                    session_id=sid,
+                    doctor_id=doctor_id,
+                    patient_id=pid,
+                ).to_dict()
+                rows.append(
+                    {
+                        "session_id": sid,
+                        "patient_id": pid,
+                        "created_at": created,
+                        "passed": report["passed"],
+                        "judges_run": False,
+                        "metrics": report["metrics"],
+                    }
+                )
+    return {
+        "day": day,
+        "count": len(rows),
+        "results": rows,
+        "metric_registry": evaluator.metric_registry(),
+        "latest_job": get_latest_eval_job(doctor_id),
+        "session_logs": list_session_logs(doctor_id, day=day),
+    }
+
+
+@app.get("/api/memory", dependencies=[Depends(_require_api_key)])
+def get_memory(doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    return {"doctor_id": doctor_id, "items": list_doctor_memory(doctor_id)}
+
+
+@app.delete("/api/memory/{memory_id}", dependencies=[Depends(_require_api_key)])
+def remove_memory(memory_id: int, doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    deleted = delete_doctor_memory(doctor_id, memory_id)
+    return {"ok": deleted, "id": memory_id}
+
+
+@app.get("/api/admin/sessions/{session_id}", dependencies=[Depends(_require_api_key)])
+def admin_session_detail(session_id: str) -> Dict[str, Any]:
+    detail = get_session_detail(session_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+    return {"session_id": session_id, **detail}
+
+
+@app.get("/api/admin/overview", dependencies=[Depends(_require_api_key)])
+def admin_overview(doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    """Technical overview of providers, tools, MCP registry, and guardrails (zero secrets exposed)."""
+    settings = get_doctor_settings(doctor_id)
+    from backend.tools.fhir_ehr_store import list_demo_ehr_bundles
+
+    registry_items = [
+        {
+            "name": spec.name,
+            "source_kind": spec.source_kind,
+            "description": spec.description,
+            "timeout_seconds": spec.timeout_seconds,
+            "circuit_breaker_open": spec.breaker.is_open(),
+        }
+        for spec in _tool_registry.list_tools()
+    ]
+    return {
+        "stt_chain": [name for name, _ in ProviderFactory.build_stt_chain()],
+        "llm_chain": [name for name, _ in ProviderFactory.build_llm_chain()],
+        "triage_model": ProviderFactory.build_triage().name,
+        "blocked_primary_models": sorted(BLOCKED_PRIMARY_MODELS),
+        "rate_limit_rpm": int(settings.get("rate_limit_rpm") or 2),
+        "tools": [item["name"] for item in registry_items],
+        "tool_registry": registry_items,
+        "ehr_records_count": len(list_demo_ehr_bundles()),
+    }

@@ -1,0 +1,611 @@
+[
+  {
+    "id": "en_1spk_clean",
+    "language": "English",
+    "expected_speakers": 1,
+    "noisy": false,
+    "wav_bytes": 331202,
+    "providers": {
+      "sarvam_saaras": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 1,
+        "keyterms_hit": [
+          "dolo 650",
+          "fever",
+          "no drug allergy"
+        ],
+        "keyterm_recall": 0.75,
+        "full_text": "Patient has fever for two days and body pain. No drug allergy reported. Give Dolo 650 twice daily after food for three days.",
+        "sample_meta": {
+          "provider": "sarvam_saaras",
+          "model": "saaras:v3",
+          "request_id": "20261229_7d462a93-294b-42bd-b617-67594d12e95f",
+          "language_code": "en-IN",
+          "language_probability": 0.998,
+          "start_sec": 0,
+          "end_sec": 10.35
+        }
+      },
+      "gemini_transcribe_1": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 1,
+        "keyterms_hit": [
+          "dolo 650",
+          "fever",
+          "no drug allergy"
+        ],
+        "keyterm_recall": 0.75,
+        "full_text": "Patient has fever for two days and body pain. No drug allergy reported. Give Dolo 650 twice daily after food for three days.",
+        "sample_meta": {
+          "provider": "gemini_transcribe_1",
+          "model": "gemini-transcribe-1",
+          "interaction_id": "v1_ChcweE0wYThfRks0RGZnOFVQNDkybC1ROBIXMHhNMGE4X0ZLNERmZzhVUDQ5MmwtUTg",
+          "language_code": "en",
+          "start_index": 0,
+          "end_index": 124,
+          "usage": {
+            "total_tokens": 290,
+            "total_input_tokens": 260,
+            "input_tokens_by_modality": [
+              {
+                "modality": "audio",
+                "tokens": 259
+              },
+              {
+                "modality": "text",
+                "tokens": 1
+              }
+            ],
+            "total_cached_tokens": 0,
+            "total_output_tokens": 30,
+            "total_tool_use_tokens": 0,
+            "total_thought_tokens": 0,
+            "initial_input_tokens": 260
+          }
+        }
+      },
+      "assemblyai": {
+        "ok": true,
+        "detected_speakers": [
+          "SA"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 1,
+        "keyterms_hit": [
+          "dolo 650",
+          "fever",
+          "no drug allergy",
+          "3 days"
+        ],
+        "keyterm_recall": 1.0,
+        "full_text": "Patient has fever for 2 days and body pain. No drug allergy reported. Give Dolo 650 twice daily after food for 3 days.",
+        "sample_meta": {
+          "provider": "assemblyai",
+          "transcript_id": "3676c134-bc90-491f-b587-fa5a238f424d",
+          "language_code": "en",
+          "language_confidence": 0.9131,
+          "overall_confidence": 0.9755054,
+          "audio_duration_sec": 11,
+          "confidence": 0.9754029,
+          "start_ms": 360,
+          "end_ms": 9790
+        }
+      }
+    }
+  },
+  {
+    "id": "en_2spk_clean",
+    "language": "English",
+    "expected_speakers": 2,
+    "noisy": false,
+    "wav_bytes": 583916,
+    "providers": {
+      "sarvam_saaras": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 2,
+        "keyterms_hit": [
+          "penicillin",
+          "rash",
+          "azee 500"
+        ],
+        "keyterm_recall": 0.75,
+        "full_text": "How long have you had this throat pain? Any drug allergy? Four days, doctor. I am allergic to penicillin. I get a rash. Okay. We will avoid Obmentin 625. Take Azee 500 once daily after food for three days.",
+        "sample_meta": {
+          "provider": "sarvam_saaras",
+          "model": "saaras:v3",
+          "request_id": "20261229_742f552e-6f6c-49d8-8a1a-744da50b7c2d",
+          "language_code": "en-IN",
+          "language_probability": 0.999,
+          "start_sec": 0,
+          "end_sec": 18.25
+        }
+      },
+      "gemini_transcribe_1": {
+        "ok": true,
+        "detected_speakers": [
+          "S0",
+          "S1"
+        ],
+        "speaker_count": 2,
+        "expected_speakers": 2,
+        "keyterms_hit": [
+          "penicillin",
+          "rash",
+          "azee 500"
+        ],
+        "keyterm_recall": 0.75,
+        "full_text": "How long have you had this throat pain? Any drug allergy? Four days, doctor. I am allergic to penicillin. I get a rash. Okay. We will avoid Augmentin 625. Take Azee 500 once daily after food for three days.",
+        "sample_meta": {
+          "provider": "gemini_transcribe_1",
+          "model": "gemini-transcribe-1",
+          "interaction_id": "v1_Chc1aE0wYTRyVEpmYXo2OTRQeW82d21RZxIXNWhNMGE0clRKZmF6Njk0UHlvNndtUWc",
+          "language_code": "en",
+          "start_index": 0,
+          "end_index": 57,
+          "usage": {
+            "total_tokens": 515,
+            "total_input_tokens": 458,
+            "input_tokens_by_modality": [
+              {
+                "modality": "text",
+                "tokens": 1
+              },
+              {
+                "modality": "audio",
+                "tokens": 457
+              }
+            ],
+            "total_cached_tokens": 0,
+            "total_output_tokens": 57,
+            "total_tool_use_tokens": 0,
+            "total_thought_tokens": 0,
+            "initial_input_tokens": 458
+          }
+        }
+      },
+      "assemblyai": {
+        "ok": true,
+        "detected_speakers": [
+          "SA",
+          "SB"
+        ],
+        "speaker_count": 2,
+        "expected_speakers": 2,
+        "keyterms_hit": [
+          "penicillin",
+          "rash",
+          "azee 500",
+          "3 days"
+        ],
+        "keyterm_recall": 1.0,
+        "full_text": "How long have you had this throat pain? Any drug allergy? 4 days, doctor. I am allergic to penicillin. I get a rash. Okay. We will avoid Augmentin 625. Take Azee 500 once daily after food for 3 days.",
+        "sample_meta": {
+          "provider": "assemblyai",
+          "transcript_id": "bd4ae5bc-9b79-4031-85cd-e82607c55d99",
+          "language_code": "en",
+          "language_confidence": 0.9532,
+          "overall_confidence": 0.9627239,
+          "audio_duration_sec": 19,
+          "confidence": 0.9924973,
+          "start_ms": 20,
+          "end_ms": 3790
+        }
+      }
+    }
+  },
+  {
+    "id": "hi_2spk_clean",
+    "language": "Hindi",
+    "expected_speakers": 2,
+    "noisy": false,
+    "wav_bytes": 450112,
+    "providers": {
+      "sarvam_saaras": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 2,
+        "keyterms_hit": [
+          "बुखार",
+          "एलर्जी",
+          "नहीं",
+          "650"
+        ],
+        "keyterm_recall": 0.8,
+        "full_text": "आपको क्या परेशानी है और क्या किसी दवाई से एलर्जी है? 2 दिन से बुखार और खांसी है डॉक्टर, कोई एलर्जी नहीं है। ठीक है Dolo 650 सुबह शाम खाने के बाद 3 दिन लीजिए।",
+        "sample_meta": {
+          "provider": "sarvam_saaras",
+          "model": "saaras:v3",
+          "request_id": "20261229_a4878433-a182-4a01-b1e8-a6985f079309",
+          "language_code": "hi-IN",
+          "language_probability": 0.954,
+          "start_sec": 0,
+          "end_sec": 14.06
+        }
+      },
+      "gemini_transcribe_1": {
+        "ok": true,
+        "detected_speakers": [
+          "S0",
+          "S1"
+        ],
+        "speaker_count": 2,
+        "expected_speakers": 2,
+        "keyterms_hit": [
+          "बुखार",
+          "एलर्जी",
+          "नहीं",
+          "650",
+          "तीन"
+        ],
+        "keyterm_recall": 1.0,
+        "full_text": "आपको क्या परेशानी है और क्या किसी दवाई से एलर्जी है? दो दिन से बुखार और खांसी है डॉक्टर, कोई एलर्जी नहीं है। ठीक है, डोलो 650 सुबह शाम खाने के बाद तीन दिन लीजिए।",
+        "sample_meta": {
+          "provider": "gemini_transcribe_1",
+          "model": "gemini-transcribe-1",
+          "interaction_id": "v1_ChctaE0wYTVQSkZwRzU2OTRQNFlLWW1BcxIXLWhNMGE1UEpGcEc1Njk0UDRZS1ltQXM",
+          "language_code": "hi",
+          "start_index": 0,
+          "end_index": 134,
+          "usage": {
+            "total_tokens": 397,
+            "total_input_tokens": 353,
+            "input_tokens_by_modality": [
+              {
+                "modality": "audio",
+                "tokens": 352
+              },
+              {
+                "modality": "text",
+                "tokens": 1
+              }
+            ],
+            "total_cached_tokens": 0,
+            "total_output_tokens": 44,
+            "total_tool_use_tokens": 0,
+            "total_thought_tokens": 0,
+            "initial_input_tokens": 353
+          }
+        }
+      },
+      "assemblyai": {
+        "ok": true,
+        "detected_speakers": [
+          "SA",
+          "SB"
+        ],
+        "speaker_count": 2,
+        "expected_speakers": 2,
+        "keyterms_hit": [
+          "बुखार",
+          "एलर्जी",
+          "नहीं",
+          "650"
+        ],
+        "keyterm_recall": 0.8,
+        "full_text": "आपको क्या परेशानी है और क्या किसी दवाई से एलर्जी है? 2 दिन से बुखार और खांसी है डॉक्टर, कोई एलर्जी नहीं है। ठीक है डोलो 650 सुबह शाम खाने के बाद 3 दिन लीजिए।",
+        "sample_meta": {
+          "provider": "assemblyai",
+          "transcript_id": "abbb2f83-6159-4457-b649-6d8b0ed72963",
+          "language_code": "hi",
+          "language_confidence": 0.9858,
+          "overall_confidence": 0.989566,
+          "audio_duration_sec": 15,
+          "confidence": 0.9981341,
+          "start_ms": 0,
+          "end_ms": 4760
+        }
+      }
+    }
+  },
+  {
+    "id": "hinglish_3spk_clean",
+    "language": "Hinglish",
+    "expected_speakers": 3,
+    "noisy": false,
+    "wav_bytes": 628352,
+    "providers": {
+      "sarvam_saaras": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 3,
+        "keyterms_hit": [],
+        "keyterm_recall": 0.0,
+        "full_text": "पेट में जलन कब से है? कोई drug allergy है क्या? 3 दिन से acidity और जलन है Dr. नहीं Dr. कोई allergy नहीं है कल रात Dolo 650 दिया था ठीक है पैन दी सुबह खाली पेट 5 दिन लो spicy food avoid करो",
+        "sample_meta": {
+          "provider": "sarvam_saaras",
+          "model": "saaras:v3",
+          "request_id": "20261229_1f56d666-b59b-434e-bd94-86f72f4744f0",
+          "language_code": "hi-IN",
+          "language_probability": 0.845,
+          "start_sec": 0,
+          "end_sec": 19.63
+        }
+      },
+      "gemini_transcribe_1": {
+        "ok": true,
+        "detected_speakers": [
+          "S0",
+          "S1",
+          "S2"
+        ],
+        "speaker_count": 3,
+        "expected_speakers": 3,
+        "keyterms_hit": [],
+        "keyterm_recall": 0.0,
+        "full_text": "पेट में जलन कब से है? कोई ड्रग एलर्जी है क्या? तीन दिन से एसिडिटी और जलन है डॉक्टर। नहीं डॉक्टर, कोई एलर्जी नहीं है। कल रात डोलो 650 दिया था। ठीक है, पैन्डी सुबह खाली पेट पांच दिन लो, स्पाइसी फूड अवॉइड करो।",
+        "sample_meta": {
+          "provider": "gemini_transcribe_1",
+          "model": "gemini-transcribe-1",
+          "interaction_id": "v1_ChdEaFEwYTRldkNxbS00dDRQX3JmcnNBOBIXRGhRMGE0ZXZDcW0tNHQ0UF9yZnJzQTg",
+          "language_code": "hi",
+          "start_index": 0,
+          "end_index": 114,
+          "usage": {
+            "total_tokens": 555,
+            "total_input_tokens": 492,
+            "input_tokens_by_modality": [
+              {
+                "modality": "audio",
+                "tokens": 491
+              },
+              {
+                "modality": "text",
+                "tokens": 1
+              }
+            ],
+            "total_cached_tokens": 0,
+            "total_output_tokens": 63,
+            "total_tool_use_tokens": 0,
+            "total_thought_tokens": 0,
+            "initial_input_tokens": 492
+          }
+        }
+      },
+      "assemblyai": {
+        "ok": true,
+        "detected_speakers": [
+          "SA",
+          "SB",
+          "SC"
+        ],
+        "speaker_count": 3,
+        "expected_speakers": 3,
+        "keyterms_hit": [],
+        "keyterm_recall": 0.0,
+        "full_text": "पेट में जलन कब से है? कोई ड्रग एलर्जी है क्या? 3 दिन से एसिडिटी और जलन है डॉक्टर। नहीं डॉक्टर, कोई एलर्जी नहीं है। कल रात डोलो 650 दिया था। ठीक है, पैंडी सुबह खाली पेट 5 दिन लो, स्पाइसी फूड अवॉइड करो।",
+        "sample_meta": {
+          "provider": "assemblyai",
+          "transcript_id": "0a861cc9-07a1-4098-a6fd-2826404893cb",
+          "language_code": "hi",
+          "language_confidence": 0.9656,
+          "overall_confidence": 0.9839717,
+          "audio_duration_sec": 20,
+          "confidence": 0.9927196,
+          "start_ms": 0,
+          "end_ms": 4260
+        }
+      }
+    }
+  },
+  {
+    "id": "hinglish_4spk_clean",
+    "language": "Hinglish",
+    "expected_speakers": 4,
+    "noisy": false,
+    "wav_bytes": 768364,
+    "providers": {
+      "sarvam_saaras": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 4,
+        "keyterms_hit": [
+          "130",
+          "80",
+          "metformin",
+          "telma",
+          "30"
+        ],
+        "keyterm_recall": 1.0,
+        "full_text": "डॉक्टर, BP is 130/80 and pulse is 76. शुगर रिपोर्ट कैसे हैं? फास्टिंग 118 आया था डॉक्टर, कोई चक्कर नहीं है। इनका Metformin 500 खत्म होने वाला है। Metformin 500 सुबह शाम खाने के बाद और Telma 40 सुबह एक बार 30 दिन continue करो।",
+        "sample_meta": {
+          "provider": "sarvam_saaras",
+          "model": "saaras:v3",
+          "request_id": "20261229_baabf67c-0a32-4c7c-ab90-605b9647b53f",
+          "language_code": "hi-IN",
+          "language_probability": 0.77,
+          "start_sec": 0,
+          "end_sec": 24.01
+        }
+      },
+      "gemini_transcribe_1": {
+        "ok": true,
+        "detected_speakers": [
+          "S0",
+          "S1",
+          "S2"
+        ],
+        "speaker_count": 3,
+        "expected_speakers": 4,
+        "keyterms_hit": [
+          "130",
+          "80",
+          "30"
+        ],
+        "keyterm_recall": 0.6,
+        "full_text": "डॉक्टर बीपी 130/80 है और पल्स 76 है। शुगर रिपोर्ट कैसे हैं? फास्टिंग 118 आया था डॉक्टर, कोई चक्कर नहीं है। इनका मेटफॉर्मिन 500 खत्म होने वाला है। मेटफॉर्मिन 500 सुबह शाम खाने के बाद और टेल्मा 40 सुबह एक बार 30 दिन कंटिन्यू करो।",
+        "sample_meta": {
+          "provider": "gemini_transcribe_1",
+          "model": "gemini-transcribe-1",
+          "interaction_id": "v1_ChdKUlEwYTlUeUNkcTI0dDRQek1heHVRaxIXSlJRMGE5VHlDZHEyNHQ0UHpNYXh1UWs",
+          "language_code": "hi",
+          "start_index": 0,
+          "end_index": 78,
+          "usage": {
+            "total_tokens": 684,
+            "total_input_tokens": 602,
+            "input_tokens_by_modality": [
+              {
+                "modality": "text",
+                "tokens": 1
+              },
+              {
+                "modality": "audio",
+                "tokens": 601
+              }
+            ],
+            "total_cached_tokens": 0,
+            "total_output_tokens": 82,
+            "total_tool_use_tokens": 0,
+            "total_thought_tokens": 0,
+            "initial_input_tokens": 602
+          }
+        }
+      },
+      "assemblyai": {
+        "ok": true,
+        "detected_speakers": [
+          "SA",
+          "SB",
+          "SC"
+        ],
+        "speaker_count": 3,
+        "expected_speakers": 4,
+        "keyterms_hit": [
+          "130",
+          "80",
+          "30"
+        ],
+        "keyterm_recall": 0.6,
+        "full_text": "डॉक्टर, बीपी इज़ 130 बाय 80 एंड पल्स इज़ 76। शुगर रिपोर्ट कैसे हैं? फास्टिंग 118 आया था डॉक्टर, कोई चक्कर नहीं है। इनका मेटफॉर्मिन 500 खत्म होने वाला है। मेटफॉर्मिन 500 सुबह शाम खाने के बाद और टेल्मा 40 सुबह एक बार 30 दिन कंटिन्यू करो।",
+        "sample_meta": {
+          "provider": "assemblyai",
+          "transcript_id": "a96fab4e-ebb8-4737-a4d1-5311462281c5",
+          "language_code": "hi",
+          "language_confidence": 0.9901,
+          "overall_confidence": 0.99045485,
+          "audio_duration_sec": 25,
+          "confidence": 0.9667412,
+          "start_ms": 50,
+          "end_ms": 6500
+        }
+      }
+    }
+  },
+  {
+    "id": "hinglish_3spk_noisy",
+    "language": "Hinglish",
+    "expected_speakers": 3,
+    "noisy": true,
+    "wav_bytes": 538242,
+    "providers": {
+      "sarvam_saaras": {
+        "ok": true,
+        "detected_speakers": [
+          "S0"
+        ],
+        "speaker_count": 1,
+        "expected_speakers": 3,
+        "keyterms_hit": [
+          "dolo 650",
+          "cetirizine"
+        ],
+        "keyterm_recall": 0.67,
+        "full_text": "बुखार और खांसी कब से है? कोई allergy है? 2 दिन से बुखार है, रात को खांसी ज्यादा होती है। नहीं Dr., कोई allergy नहीं है। Dolo 650 सुबह शाम खाने के बाद और Cetirizine 10 रात को 5 दिन लो।",
+        "sample_meta": {
+          "provider": "sarvam_saaras",
+          "model": "saaras:v3",
+          "request_id": "20261229_8fea6c5b-7028-4523-a909-425a6342a2d4",
+          "language_code": "hi-IN",
+          "language_probability": 0.961,
+          "start_sec": 0,
+          "end_sec": 16.82
+        }
+      },
+      "gemini_transcribe_1": {
+        "ok": true,
+        "detected_speakers": [
+          "S0",
+          "S1",
+          "S2"
+        ],
+        "speaker_count": 3,
+        "expected_speakers": 3,
+        "keyterms_hit": [],
+        "keyterm_recall": 0.0,
+        "full_text": "बुखार और खांसी कब से है? कोई एलर्जी है? दो दिन से बुखार है, रात को खांसी ज्यादा होती है। नहीं डॉक्टर, कोई एलर्जी नहीं है। डोलो 650 सुबह शाम खाने के बाद और सेटिरिज़िन 10 रात को पांच दिन लो।",
+        "sample_meta": {
+          "provider": "gemini_transcribe_1",
+          "model": "gemini-transcribe-1",
+          "interaction_id": "v1_ChdQeFEwYTduNEQ2R242OTRQNDRuYTJBURIXUHhRMGE3bjRENkduNjk0UDQ0bmEyQVE",
+          "language_code": "hi",
+          "start_index": 0,
+          "end_index": 97,
+          "usage": {
+            "total_tokens": 480,
+            "total_input_tokens": 422,
+            "input_tokens_by_modality": [
+              {
+                "modality": "audio",
+                "tokens": 421
+              },
+              {
+                "modality": "text",
+                "tokens": 1
+              }
+            ],
+            "total_cached_tokens": 0,
+            "total_output_tokens": 58,
+            "total_tool_use_tokens": 0,
+            "total_thought_tokens": 0,
+            "initial_input_tokens": 422
+          }
+        }
+      },
+      "assemblyai": {
+        "ok": true,
+        "detected_speakers": [
+          "SA",
+          "SB",
+          "SC"
+        ],
+        "speaker_count": 3,
+        "expected_speakers": 3,
+        "keyterms_hit": [],
+        "keyterm_recall": 0.0,
+        "full_text": "बुखार और खांसी कब से है? कोई एलर्जी है? 2 दिन से बुखार है। रात को खांसी ज़्यादा होती है। नहीं डॉक्टर, कोई एलर्जी नहीं है। डोलो 650 सुबह शाम खाने के बाद और सेटिरिजिन 10 रात को 5 दिन लो।",
+        "sample_meta": {
+          "provider": "assemblyai",
+          "transcript_id": "88890cf7-074c-4060-a98c-e34d1196faed",
+          "language_code": "hi",
+          "language_confidence": 0.9271,
+          "overall_confidence": 0.97863734,
+          "audio_duration_sec": 17,
+          "confidence": 0.9860356,
+          "start_ms": 0,
+          "end_ms": 3510
+        }
+      }
+    }
+  }
+]
