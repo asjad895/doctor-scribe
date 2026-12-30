@@ -1756,6 +1756,14 @@ export default function App() {
                         +
                       </button>
                       <input
+                        className="patient-pill"
+                        value={patientId}
+                        onChange={(e) => setPatientId(e.target.value)}
+                        title="Patient ID"
+                        placeholder="Patient ID"
+                        style={{ maxWidth: 118, fontSize: "0.78rem" }}
+                      />
+                      <input
                         className="hero-pill-input"
                         value={composerText}
                         onChange={(e) => setComposerText(e.target.value)}
