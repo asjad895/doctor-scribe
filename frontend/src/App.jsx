@@ -205,6 +205,8 @@ export default function App() {
   const [composerText, setComposerText] = useState("");
   const [showContextMenu, setShowContextMenu] = useState(false);
   const [showDemoPicker, setShowDemoPicker] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -1039,8 +1041,32 @@ export default function App() {
                 <button className="btn btn-primary btn-sm" onClick={() => setTab("consult")}>
                   Open Workspace →
                 </button>
+                <button
+                  type="button"
+                  className="mobile-nav-toggle"
+                  aria-label="Toggle navigation menu"
+                  aria-expanded={mobileNavOpen}
+                  onClick={() => setMobileNavOpen((v) => !v)}
+                >
+                  {mobileNavOpen ? "✕" : "☰"}
+                </button>
               </nav>
             </div>
+            {mobileNavOpen && (
+              <div className="mobile-nav-drawer">
+                <a href="#demo-video" onClick={() => setMobileNavOpen(false)}>Demo Video</a>
+                <a href="#features" onClick={() => setMobileNavOpen(false)}>Features</a>
+                <a href="#workflow" onClick={() => setMobileNavOpen(false)}>How It Works</a>
+                <a href="#examples" onClick={() => setMobileNavOpen(false)}>Live Examples</a>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => { setMobileNavOpen(false); setTab("admin"); runAdminEvals(evalDay); }}
+                >
+                  Admin &amp; Evals
+                </button>
+              </div>
+            )}
           </header>
 
           <main id="top" className="product-main">
@@ -1490,14 +1516,49 @@ export default function App() {
         </div>
       ) : (
       <>
+      {/* Mobile Workspace Topbar */}
+      <div className="mobile-topbar no-print">
+        <div className="mobile-topbar-left">
+          <button
+            type="button"
+            className="mobile-nav-toggle"
+            aria-label="Open sidebar menu"
+            aria-expanded={mobileSidebarOpen}
+            onClick={() => setMobileSidebarOpen((v) => !v)}
+          >
+            {mobileSidebarOpen ? "✕" : "☰"}
+          </button>
+          <img src="/images/doctor-scribe-logo.jpg" alt="Doctor Scribe logo" className="brand-logo-img" />
+          <strong>Doctor Scribe</strong>
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={() => { setMobileSidebarOpen(false); startNewConsult(); }}>
+          + New
+        </button>
+      </div>
+      {mobileSidebarOpen && (
+        <div
+          className="sidebar-backdrop no-print"
+          aria-hidden="true"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+
       {/* Left Sidebar */}
-      <aside className="sidebar no-print">
+      <aside className={`sidebar no-print ${mobileSidebarOpen ? "open" : ""}`}>
         <div className="sidebar-brand">
           <img src="/images/doctor-scribe-logo.jpg" alt="Doctor Scribe logo" className="brand-logo-img" />
           <span>Doctor Scribe</span>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            aria-label="Close sidebar"
+            onClick={() => setMobileSidebarOpen(false)}
+          >
+            ✕
+          </button>
         </div>
 
-        <button className="new-session-btn" onClick={startNewConsult}>
+        <button className="new-session-btn" onClick={() => { setMobileSidebarOpen(false); startNewConsult(); }}>
           <span>+</span> New Consult
         </button>
 
@@ -1528,7 +1589,7 @@ export default function App() {
               <button
                 key={s.session_id}
                 className={`session-item ${sessionId === s.session_id && tab === "consult" ? "active" : ""}`}
-                onClick={() => openSidebarSession(s)}
+                onClick={() => { setMobileSidebarOpen(false); openSidebarSession(s); }}
               >
                 <div className="session-item-top">
                   <span>{s.patient_id}</span>
@@ -1558,15 +1619,16 @@ export default function App() {
           >
             {theme === "dark" ? "☀ Light Mode" : "🌙 Dark Mode"}
           </button>
-          <button className="nav-link" onClick={() => setTab("home")}>
+          <button className="nav-link" onClick={() => { setMobileSidebarOpen(false); setTab("home"); }}>
             Product Home
           </button>
-          <button className={`nav-link ${tab === "patients" ? "active" : ""}`} onClick={openPatientsTab}>
+          <button className={`nav-link ${tab === "patients" ? "active" : ""}`} onClick={() => { setMobileSidebarOpen(false); openPatientsTab(); }}>
             Patients
           </button>
           <button
             className={`nav-link ${tab === "settings" ? "active" : ""}`}
             onClick={() => {
+              setMobileSidebarOpen(false);
               setTab("settings");
               loadMemory();
             }}
@@ -1576,6 +1638,7 @@ export default function App() {
           <button
             className={`nav-link ${tab === "admin" ? "active" : ""}`}
             onClick={() => {
+              setMobileSidebarOpen(false);
               setTab("admin");
               runAdminEvals(evalDay);
             }}

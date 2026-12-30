@@ -131,8 +131,94 @@ hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
   height: 100vh;
   overflow: hidden;
 }
+.mobile-topbar,
+.sidebar-backdrop,
+.sidebar-close-btn,
+.mobile-nav-toggle,
+.mobile-nav-drawer {
+  display: none;
+}
 @media (max-width: 900px) {
-  .app-shell { grid-template-columns: 1fr; height: auto; min-height: 100vh; overflow: visible; }
+  .app-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .mobile-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--nav-bg);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.96rem;
+    color: var(--text);
+  }
+  .mobile-nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 1rem;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(15, 23, 42, 0.45);
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(290px, 84vw);
+    z-index: 55;
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    box-shadow: var(--shadow-lg);
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .workspace {
+    height: auto;
+    min-height: calc(100vh - 55px);
+    overflow: visible;
+  }
 }
 
 .sidebar {
@@ -854,9 +940,29 @@ input:focus, select:focus, textarea:focus {
   scroll-margin-top: 76px;
 }
 @media (max-width: 820px) {
-  .product-nav-inner { padding: 10px 16px; }
-  .product-nav-links { gap: 10px; }
+  .product-nav-inner { padding: 10px 14px; gap: 8px; }
+  .product-nav-links { gap: 8px; }
   .product-nav-links .nav-anchor { display: none; }
+  .mobile-nav-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--nav-border);
+    background: var(--surface);
+  }
+  .mobile-nav-drawer a {
+    text-decoration: none;
+    color: var(--text);
+    font-weight: 600;
+    font-size: 0.92rem;
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .mobile-nav-drawer .btn {
+    align-self: flex-start;
+    margin-top: 4px;
+  }
 }
 .product-main {
   flex: 1;
@@ -951,10 +1057,11 @@ input:focus, select:focus, textarea:focus {
 .mock-pill-text { font-size: 0.78rem; font-weight: 600; color: #334155; background: #f1f5f9; padding: 5px 9px; border-radius: 7px; flex: 1; }
 
 .trust-strip-card {
-  display: flex; justify-content: center; gap: 22px; flex-wrap: wrap;
-  margin-top: 18px; padding: 14px 18px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  font-size: 0.82rem; font-weight: 600; color: var(--muted);
+  display: flex; justify-content: center; gap: 12px 26px; flex-wrap: wrap;
+  margin-top: 20px; padding: 16px 22px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+  font-size: 0.84rem; font-weight: 600; color: var(--muted);
 }
 
 .showcase-band {
@@ -1100,7 +1207,11 @@ input:focus, select:focus, textarea:focus {
   border-radius: 10px;
   padding: 3px;
   gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.segmented-tabs::-webkit-scrollbar { display: none; }
 .seg-btn {
   border: none;
   background: transparent;
@@ -1110,6 +1221,7 @@ input:focus, select:focus, textarea:focus {
   padding: 5px 12px;
   border-radius: 7px;
   cursor: pointer;
+  white-space: nowrap;
 }
 .seg-btn.active {
   background: var(--surface);
@@ -1173,6 +1285,7 @@ input:focus, select:focus, textarea:focus {
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 18px;
+  box-shadow: var(--shadow-sm);
 }
 .step-num {
   display: inline-flex;
@@ -1332,8 +1445,12 @@ input:focus, select:focus, textarea:focus {
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   align-self: flex-start;
-  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
 }
+.settings-subtabs::-webkit-scrollbar { display: none; }
 .subtab-btn {
   border: none;
   background: transparent;
@@ -1343,6 +1460,7 @@ input:focus, select:focus, textarea:focus {
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
+  white-space: nowrap;
 }
 .subtab-btn.active {
   background: var(--surface);
