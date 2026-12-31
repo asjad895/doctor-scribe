@@ -223,35 +223,77 @@ class ClinicalAmbiguityJudgeMetric:
         return MetricResult(name=self.name, value=1.0, passed=True, detail="judge_not_run")
 
     async def run_judge(self, draft: Dict[str, Any], transcript_text: str) -> MetricResult:
-        import json
-        import os
-        import litellm  # type: ignore
+        from backend.prompts import EVAL_AMBIGUITY_SYSTEM_PROMPT
 
-        litellm.drop_params = True
-        resp = await litellm.acompletion(
-            model=self.model,
-            api_key=os.getenv("GEMINI_API_KEY"),
-            response_format={"type": "json_object"},
-            timeout=10.0,
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Score 0.0-1.0 whether ambiguous doses, self-corrections, or unclear "
-                        "speaker turns are properly flagged with needs_verify=true. "
-                        'Return JSON: {"score": float, "passed": bool, "detail": str}.'
-                    ),
-                },
-                {"role": "user", "content": f"TRANSCRIPT:\n{transcript_text}\n\nDRAFT:\n{json.dumps(draft)}"},
-            ],
+        data = await _run_eval_judge_llm(
+            system_prompt=EVAL_AMBIGUITY_SYSTEM_PROMPT,
+            draft=draft,
+            transcript_text=transcript_text,
+            default_model=self.model,
         )
-        data = json.loads(resp.choices[0].message.content or "{}")
         return MetricResult(
             name=self.name,
             value=float(data.get("score", 0.0)),
             passed=bool(data.get("passed", False)),
             detail=str(data.get("detail", "")),
         )
+
+
+async def _run_eval_judge_llm(
+    *,
+    system_prompt: str,
+    draft: Dict[str, Any],
+    transcript_text: str,
+    default_model: str = "gemini/gemini-3.1-flash-lite",
+) -> Dict[str, Any]:
+    """Route AI Judge evals through AgentRegistry, ProviderRouter, and EncounterBudgetTracker."""
+    import json
+    import os
+    import litellm  # type: ignore
+    from backend.harness.agents import build_default_agent_registry
+    from backend.harness.governance.budget import EncounterBudgetTracker
+    from backend.harness.router import ProviderRouter
+    from backend.prompts import build_eval_judge_user_message
+    from backend.providers.factory import ProviderFactory
+
+    spec = build_default_agent_registry().get("eval_judge_agent")
+    if spec and not spec.enabled:
+        raise RuntimeError("eval_judge_agent is disabled by admin.")
+
+    user_msg = build_eval_judge_user_message(transcript_text, draft)
+    litellm.drop_params = True
+
+    async def _call_model(model_name: str, api_key_env: str, api_base: str | None) -> Dict[str, Any]:
+        api_key = os.getenv(api_key_env)
+        if not api_key:
+            raise RuntimeError(f"Missing {api_key_env}")
+        kwargs: Dict[str, Any] = {
+            "model": model_name,
+            "api_key": api_key,
+            "response_format": {"type": "json_object"},
+            "timeout": 10.0,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_msg},
+            ],
+        }
+        if api_base:
+            kwargs["api_base"] = api_base
+        resp = await litellm.acompletion(**kwargs)
+        return json.loads(resp.choices[0].message.content or "{}")
+
+    chain = [
+        (
+            name,
+            lambda _idem, _m=getattr(prov, "model", default_model), _k=getattr(prov, "api_key_env", "GEMINI_API_KEY"), _b=getattr(prov, "api_base", None): _call_model(_m, _k, _b),
+        )
+        for name, prov in ProviderFactory.build_llm_chain()
+        if getattr(prov, "model", None)
+    ]
+    outcome = await ProviderRouter().run_chain(chain, budget=EncounterBudgetTracker())
+    if not outcome.ok or not isinstance(outcome.value, dict):
+        raise RuntimeError(f"eval_judge_agent failed across providers: {outcome.errors}")
+    return outcome.value
 
 
 class OmissionCheckJudgeMetric:
@@ -269,31 +311,14 @@ class OmissionCheckJudgeMetric:
         return MetricResult(name=self.name, value=0, passed=True, detail="judge_not_run")
 
     async def run_judge(self, draft: Dict[str, Any], transcript_text: str) -> MetricResult:
-        import json
-        import os
-        import litellm  # type: ignore
+        from backend.prompts import EVAL_OMISSION_SYSTEM_PROMPT
 
-        litellm.drop_params = True
-        resp = await litellm.acompletion(
-            model=self.model,
-            api_key=os.getenv("GEMINI_API_KEY"),
-            response_format={"type": "json_object"},
-            timeout=10.0,
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Count clinically critical facts spoken by the DOCTOR or active patient symptoms/allergies "
-                        "missing from DRAFT (allergies, red flags, drug duration, follow-up). "
-                        "Respect clinical rules: past drugs mentioned by patient/attendant must NOT be in rx_items; "
-                        "home care belongs in advice; conditional instructions belong in rx_items[].notes. "
-                        'Return JSON: {"missed_count": int, "passed": bool, "detail": str}.'
-                    ),
-                },
-                {"role": "user", "content": f"TRANSCRIPT:\n{transcript_text}\n\nDRAFT:\n{json.dumps(draft)}"},
-            ],
+        data = await _run_eval_judge_llm(
+            system_prompt=EVAL_OMISSION_SYSTEM_PROMPT,
+            draft=draft,
+            transcript_text=transcript_text,
+            default_model=self.model,
         )
-        data = json.loads(resp.choices[0].message.content or "{}")
         missed = int(data.get("missed_count", 0))
         return MetricResult(
             name=self.name,

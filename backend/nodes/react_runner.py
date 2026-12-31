@@ -1,4 +1,4 @@
-"""LangGraph `create_react_agent` runner with `tools=[]` and deterministic validation outside.
+"""LangChain `create_agent` runner with `tools=[]` and deterministic validation outside.
 
 Gives extract_intake, extract_plan, and repair nodes full ReAct agent traces
 in LangGraph/Langfuse while keeping ProviderRouter fallbacks, EncounterBudgetTracker,
@@ -13,7 +13,7 @@ from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackMana
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 from pydantic import BaseModel, PrivateAttr
 
 from backend.harness.governance.budget import EncounterBudgetTracker
@@ -182,7 +182,7 @@ async def invoke_react_json(
     previous_draft: Optional[Dict[str, Any]] = None,
     findings: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str], float]:
-    """Run LangGraph `create_react_agent(..., tools=[])` and return (parsed_dict, provider, latency_ms)."""
+    """Run LangChain `create_agent(..., tools=[])` and return (parsed_dict, provider, latency_ms)."""
     chat_model = RouterChatModel(
         router=router,
         budget=budget,
@@ -193,10 +193,10 @@ async def invoke_react_json(
         previous_draft=previous_draft,
         findings=findings,
     )
-    agent = create_react_agent(
+    agent = create_agent(
         model=chat_model,
         tools=[],
-        prompt=system_prompt,
+        system_prompt=system_prompt,
         name=name,
     )
     try:

@@ -51,6 +51,17 @@ class ToolSpec:
     timeout_seconds: float = 5.0
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
 
+    def to_public_dict(self) -> Dict[str, Any]:
+        """JSON-serializable tool card including Pydantic input_schema for UI/agents."""
+        return {
+            "name": self.name,
+            "description": self.description,
+            "source_kind": self.source_kind,
+            "timeout_seconds": self.timeout_seconds,
+            "circuit_breaker_open": self.breaker.is_open(),
+            "input_schema": self.params_model.model_json_schema(),
+        }
+
 
 @dataclass
 class ToolExecutionResult:
@@ -84,13 +95,23 @@ class ToolRegistry:
         raw_params: Dict[str, Any],
         *,
         policy_engine: Any = None,
+        agent_id: Optional[str] = None,
+        agent_registry: Any = None,
     ) -> ToolExecutionResult:
         spec = self._tools.get(tool_name)
         if spec is None:
             return ToolExecutionResult(tool_name=tool_name, ok=False, error=f"Unknown tool: {tool_name}")
 
         if policy_engine is not None:
-            allowed, reason = policy_engine.check_tool_call(tool_name, raw_params)
+            if agent_id and agent_registry is not None:
+                allowed, reason = policy_engine.check_tool_call(
+                    tool_name,
+                    raw_params,
+                    agent_id=agent_id,
+                    agent_registry=agent_registry,
+                )
+            else:
+                allowed, reason = policy_engine.check_tool_call(tool_name, raw_params)
             if not allowed:
                 return ToolExecutionResult(tool_name=tool_name, ok=False, error=reason)
 

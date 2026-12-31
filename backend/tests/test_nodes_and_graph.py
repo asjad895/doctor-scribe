@@ -315,7 +315,7 @@ def test_react_runner_uses_create_react_agent_with_empty_tools() -> None:
     from backend.harness.governance.budget import EncounterBudgetTracker
     import backend.nodes.react_runner as rr
 
-    with patch.object(rr, "create_react_agent", wraps=rr.create_react_agent) as spy_react:
+    with patch.object(rr, "create_agent", wraps=rr.create_agent) as spy_react:
         parsed, prov, _ = asyncio.run(
             invoke_react_json(
                 router=ProviderRouter(),

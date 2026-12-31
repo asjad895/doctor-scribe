@@ -44,6 +44,7 @@ from backend.background import (
 from backend.demos import DEMO_CASES
 from backend.evals.evaluator import DraftEvaluator
 from backend.graph import build_langgraph_config, open_scribe_graph
+from backend.harness.agents import build_default_agent_registry
 from backend.harness.governance.budget import EncounterBudgetTracker
 from backend.harness.governance.policy import BLOCKED_PRIMARY_MODELS, PolicyEngine
 from backend.harness.governance.rate_limit import SlidingWindowRateLimiter
@@ -129,52 +130,84 @@ _ip_rate_limiter = SlidingWindowRateLimiter(window_seconds=60.0)
 def _build_app_tool_registry():
     from backend.harness.tools.mcp_adapter import MCPServerConfig, register_mcp_tools
     from backend.harness.tools.registry import ToolRegistry, ToolSpec
+    from backend.harness.config import HarnessSettings
     from backend.tools.fhir_ehr_store import list_demo_ehr_bundles, save_fhir_bundle_to_demo_ehr
     from backend.tools.icd10_lookup import lookup_icd10
     from backend.tools.lab_loinc import normalize_lab_indicator
 
-    class _NoOpParams(BaseModel):
-        query: str = ""
+    class _DrugLookupParams(BaseModel):
+        brand_name: str = Field(..., description="Indian medicine brand or generic name (e.g., 'Dolo 650', 'Pan-D').")
+
+    class _Rule65Params(BaseModel):
+        frequency: str = Field(..., description="Dosing frequency such as '1-0-1', 'TDS', 'OD', or 'SOS'.")
+        duration: str = Field(..., description="Duration string such as '3 days', '1 week', or 'paanch din'.")
+        unit_label: str = Field(default="tablets", description="Dispensing unit label (tablets, capsules, bottle, tube).")
+
+    class _QuoteVerifyParams(BaseModel):
+        source_quote: str = Field(..., description="Verbatim quote from the transcript to ground and check for negation.")
+        transcript_text: str = Field(..., description="Full transcript text to verify against.")
+
+    class _EvidenceLinkParams(BaseModel):
+        query: str = Field(..., description="Clinical field text (vitals, diagnosis, follow-up) to link to transcript turns.")
+
+    class _Icd10Params(BaseModel):
+        diagnosis_text: str = Field(..., description="Condition or symptom text to map to ICD-10.")
+
+    class _LabLoincParams(BaseModel):
+        indicator_name: str = Field(..., description="Lab test name (e.g., 'HbA1c', 'FBS', 'Hemoglobin').")
+        value: Optional[float] = Field(default=None, description="Numeric lab value if available.")
+        unit: Optional[str] = Field(default=None, description="Reported unit to normalize to UCUM.")
+
+    class _PatientVisitsParams(BaseModel):
+        query: str = Field(default="", description="Symptom, diagnosis, drug, or YYYY-MM-DD date filter.")
+        limit: int = Field(default=10, ge=1, le=50, description="Maximum number of matching visits to return.")
+
+    class _EmptyParams(BaseModel):
+        pass
 
     class _SemanticParams(BaseModel):
-        query: str
-        candidates: List[str] = Field(default_factory=list)
-        min_score: float = 0.65
+        query: str = Field(..., description="Clinical query string to embed and match.")
+        candidates: List[str] = Field(default_factory=list, description="Candidate strings to rank against query.")
+        min_score: float = Field(default=0.65, ge=0.0, le=1.0, description="Minimum cosine similarity threshold.")
 
     reg = ToolRegistry()
-    for name, desc in (
-        ("drug_catalog_lookup", "Exact + RapidFuzz lookup on indian_medicine_data.csv (ALL CAPS salt)"),
-        ("rule65_math", "Deterministic Rule 65(10)(c) dispensing quantity calculator"),
-        ("quote_verify", "Verbatim source_quote & English/Hinglish negation-flip check"),
-        ("evidence_linker", "Deterministic field-to-transcript turn & timestamp linker"),
+    for name, desc, p_model in (
+        ("lookup_indian_drug", "Look up an Indian medicine brand in indian_medicine_data.csv for ALL CAPS generic salt and strength.", _DrugLookupParams),
+        ("calculate_rule65_quantity", "Calculate deterministic Rule 65(10)(c) dispensing quantity supporting fractions and units.", _Rule65Params),
+        ("verify_transcript_quote", "Verify verbatim source_quote against transcript and detect English/Hinglish/Devanagari negation flips.", _QuoteVerifyParams),
+        ("link_transcript_evidence", "Link clinical fields (vitals, diagnosis, follow-up) to transcript turns and MM:SS timestamps.", _EvidenceLinkParams),
+        ("search_patient_visits", "Search approved OPD visits for a patient by symptom, diagnosis, drug, or YYYY-MM-DD date.", _PatientVisitsParams),
+        ("get_patient_allergies_and_vitals", "Return longitudinal vitals and confirmed/negated allergies across approved visits.", _EmptyParams),
     ):
         async def _noop(params: Dict[str, Any], _n: str = name) -> Dict[str, Any]:
             return {"tool": _n, "status": "inline_deterministic"}
 
-        reg.register(ToolSpec(name=name, description=desc, params_model=_NoOpParams, handler=_noop, source_kind="native"))
+        reg.register(ToolSpec(name=name, description=desc, params_model=p_model, handler=_noop, source_kind="native"))
 
     async def _icd10_handler(params: Dict[str, Any]) -> Dict[str, Any]:
-        hit = lookup_icd10(str(params.get("query") or ""))
-        return {"query": params.get("query") or "", "match": hit}
+        q = str(params.get("diagnosis_text") or params.get("query") or "")
+        hit = lookup_icd10(q)
+        return {"query": q, "match": hit}
 
     reg.register(
         ToolSpec(
-            name="icd10_lookup",
-            description="Deterministic ICD-10 diagnosis coding for FHIR Condition & ABDM readiness",
-            params_model=_NoOpParams,
+            name="lookup_icd10_code",
+            description="Look up matching ICD-10 diagnosis codes for a clinical condition or symptom (FHIR/ABDM ready).",
+            params_model=_Icd10Params,
             handler=_icd10_handler,
             source_kind="native",
         )
     )
 
     async def _lab_loinc_handler(params: Dict[str, Any]) -> Dict[str, Any]:
-        return normalize_lab_indicator(str(params.get("query") or ""), value=None)
+        q = str(params.get("indicator_name") or params.get("query") or "")
+        return normalize_lab_indicator(q, value=params.get("value"), unit=params.get("unit"))
 
     reg.register(
         ToolSpec(
-            name="lab_loinc_normalize",
-            description="LOINC & UCUM standardization for lab report indicators",
-            params_model=_NoOpParams,
+            name="normalize_lab_loinc",
+            description="Normalize lab test names and units into standard LOINC codes and UCUM units.",
+            params_model=_LabLoincParams,
             handler=_lab_loinc_handler,
             source_kind="native",
         )
@@ -205,8 +238,8 @@ def _build_app_tool_registry():
 
     reg.register(
         ToolSpec(
-            name="gemini_embedding_2",
-            description="Semantic drug/ICD-10/evidence fallback via Gemini Embedding 2 (GEMINI_API_KEY)",
+            name="match_semantic_candidates",
+            description="Semantically match a clinical query against candidate drug, ICD-10, or evidence strings using embeddings.",
             params_model=_SemanticParams,
             handler=_embedding_handler,
             source_kind="embedding",
@@ -221,6 +254,10 @@ def _build_app_tool_registry():
             url="local://backend/data/demo_ehr_fhir.json",
             allowed_tools=["save_bundle", "list_records"],
             timeout_seconds=5.0,
+            tool_descriptions={
+                "save_bundle": "Persist a doctor-approved FHIR R4 Bundle into the EHR store (requires doctor_approved == true).",
+                "list_records": "List the most recent FHIR R4 Bundles stored in the EHR.",
+            },
         ),
         _fhir_mcp_caller,
     )
@@ -228,6 +265,7 @@ def _build_app_tool_registry():
 
 
 _tool_registry = _build_app_tool_registry()
+_agent_registry = build_default_agent_registry()
 
 
 def _client_ip(request: Optional[Request]) -> str:
@@ -325,6 +363,7 @@ async def capabilities() -> Dict[str, Any]:
         "specialties": list_specialties(),
         "templates": ["general_opd", "pediatric", "follow_up"],
         "export_formats": ["print_a4", "whatsapp", "fhir_r4_bundle"],
+        "agents": [a["agent_id"] for a in _agent_registry.to_public_list()],
         "evidence_synonyms": {k: list(v) for k, v in EVIDENCE_SYNONYMS.items()},
         "endpoints": {
             "create_session": "/api/sep/sessions",
@@ -553,6 +592,7 @@ async def export_fhir(req: WhatsAppExportRequest) -> Dict[str, Any]:
     exec_res = await _tool_registry.execute(
         "mcp.fhir_ehr.save_bundle",
         {"arguments": {"bundle": bundle, "patient_id": pid, "session_id": sid}},
+        policy_engine=_policy,
     )
     return {
         "ok": exec_res.ok,
@@ -907,25 +947,37 @@ def admin_session_detail(session_id: str) -> Dict[str, Any]:
 def admin_overview(doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
     """Technical overview of providers, tools, MCP registry, and guardrails (zero secrets exposed)."""
     settings = get_doctor_settings(doctor_id)
+    from backend.harness.config import HarnessSettings
     from backend.tools.fhir_ehr_store import list_demo_ehr_bundles
 
-    registry_items = [
-        {
-            "name": spec.name,
-            "source_kind": spec.source_kind,
-            "description": spec.description,
-            "timeout_seconds": spec.timeout_seconds,
-            "circuit_breaker_open": spec.breaker.is_open(),
-        }
-        for spec in _tool_registry.list_tools()
-    ]
+    registry_items = [spec.to_public_dict() for spec in _tool_registry.list_tools()]
     return {
         "stt_chain": [name for name, _ in ProviderFactory.build_stt_chain()],
         "llm_chain": [name for name, _ in ProviderFactory.build_llm_chain()],
+        "repair_chain": [name for name, _ in ProviderFactory.build_repair_chain()],
         "triage_model": ProviderFactory.build_triage().name,
         "blocked_primary_models": sorted(BLOCKED_PRIMARY_MODELS),
+        "harness_settings": HarnessSettings.from_env().to_public_dict(),
         "rate_limit_rpm": int(settings.get("rate_limit_rpm") or 2),
         "tools": [item["name"] for item in registry_items],
         "tool_registry": registry_items,
+        "agent_registry": _agent_registry.to_public_list(),
         "ehr_records_count": len(list_demo_ehr_bundles()),
     }
+
+
+class AgentControlRequest(BaseModel):
+    enabled: Optional[bool] = None
+    max_model_calls: Optional[int] = None
+
+
+@app.patch("/api/admin/agents/{agent_id}", dependencies=[Depends(_require_api_key)])
+def admin_update_agent(agent_id: str, req: AgentControlRequest) -> Dict[str, Any]:
+    """Block runtime registry mutations in v1 and return a clear read-only warning."""
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            f"Read-only lock: runtime edits to '{agent_id}' via API are disabled in v1. "
+            "Update backend/harness/agents/registry.py to modify agent policies."
+        ),
+    )

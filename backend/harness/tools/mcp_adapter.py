@@ -23,6 +23,8 @@ class MCPServerConfig:
     url: str
     allowed_tools: List[str] = field(default_factory=list)
     timeout_seconds: float = 8.0
+    tool_descriptions: Dict[str, str] = field(default_factory=dict)
+    tool_schemas: Dict[str, Any] = field(default_factory=dict)
 
 
 def register_mcp_tools(
@@ -45,8 +47,9 @@ def register_mcp_tools(
         registry.register(
             ToolSpec(
                 name=name,
-                description=f"MCP tool '{tool}' on server '{config.server_id}'",
-                params_model=MCPToolParams,
+                description=config.tool_descriptions.get(tool)
+                or f"MCP tool '{tool}' on server '{config.server_id}'",
+                params_model=config.tool_schemas.get(tool) or MCPToolParams,
                 handler=_handler,
                 source_kind="mcp",
                 timeout_seconds=config.timeout_seconds,

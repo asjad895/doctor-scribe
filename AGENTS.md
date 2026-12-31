@@ -13,7 +13,7 @@ Pilot checklist for building the Indian OPD Doctor Scribe. Keep under ~60 lines.
 - **LiteLLM first:** Use **LiteLLM** for all supported LLM/STT providers; write a custom adapter **only** when LiteLLM lacks a provider/feature (e.g., Sarvam diarization). Wire providers via **Strategy + Factory** behind `contracts.py` Protocols.
 - `backend/providers/` — Raw STT/LLM/TTS/Triage clients. **Must never import** `backend.harness.*`.
 - `backend/tools/` — Raw deterministic utilities (drug CSV lookup, Rule 65 math, quote/negation checks, `evidence_linker.py`, `fhir_export.py`, `fhir_ehr_store.py`). **Must never import** `backend.harness.*`.
-- `backend/harness/` — Contracts (`Protocol`), fallback `router.py`, `ToolRegistry`/`ToolSpec`, `MCPToolAdapter`, `specialties.py` (`SpecialtyPack`), `governance/` (`policy.py`, `budget.py`), `evidence/ledger.py`.
+- `backend/harness/` — Contracts (`Protocol`), fallback `router.py`, `agents/registry.py` (`AgentRegistry`/`AgentSpec`), `tools/registry.py` (`ToolRegistry`/`ToolSpec`), `MCPToolAdapter`, `specialties.py` (`SpecialtyPack`), `governance/` (`policy.py`, `budget.py`), `evidence/ledger.py`.
 - `backend/nodes/` — Modular LangGraph nodes (`transcribe.py`, `triage.py`, `extract.py`, `validate.py`, `repair.py`, `review.py`).
 - `backend/graph.py` — Assembles modular nodes into the recoverable **LangGraph** `StateGraph` (`session_id`) with **`SqliteSaver`** checkpointer in v1 (swappable to Postgres/Redis in Phase 2) and HITL `interrupt` before sign-off/export.
 - `backend/api/` — Thin FastAPI routes only (no business logic).
@@ -21,6 +21,7 @@ Pilot checklist for building the Indian OPD Doctor Scribe. Keep under ~60 lines.
 ## Hard Clinical, Quota & Security Rules
 - **Cascaded pipeline only:** Never use end-to-end S2S or translate-first before extraction (`mode=mixed` verbatim transcript always).
 - **Privacy & Approval Gate:** Never store raw audio in cross-session memory; enforce `doctor_approved == true` before any export or patient-record save.
+- **PEP & Registry Discipline:** Route exports, memory writes, and `ToolRegistry.execute(..., policy_engine=...)` through `PolicyEngine`. Register every agent in `AgentRegistry` (`allowed_tools`, `requires_hitl`, `max_model_calls`) and every tool in `ToolRegistry` using `verb_noun` `snake_case`, dedicated Pydantic `params_model` with `Field(description=...)`, and no duplicate capabilities.
 - **Secrets & Auth:** Never read, print, or log `.env` keys/values unless explicitly asked by the user. Read config via backend `Settings` only—never expose secrets in API responses or UI. Enable auth before deploy to prevent unauthorized agent/API use.
 - **Multi-speaker safety (>2):** Do not hardcode 2 speakers. Pass `role_hint` as advisory only + preserve timestamps; only `doctor` turns may populate `rx_items` or `provisional_diagnosis`; unclear attribution → `[VERIFY]`.
 - **Per-doctor memory & caching:** Always inject `doctor_settings` + `edit_feedback` via `<doctor_preferences>` in the user message (`build_extraction_user_message`), never in the static system prompt.

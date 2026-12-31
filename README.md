@@ -8,7 +8,7 @@ Captures code-mixed **Hinglish, Hindi, and English** consultations across **2–
 
 [![Live App](https://img.shields.io/badge/Live_App-Netlify-0f766e?style=flat-square)](https://doctor-scribe.netlify.app)
 [![Architecture](https://img.shields.io/badge/Architecture-GitHub_Pages-0b3eb5?style=flat-square)](https://asjad895.github.io/doctor-scribe/)
-[![Tests](https://img.shields.io/badge/pytest-51_passing-15803d?style=flat-square)](#quickstart)
+[![Tests](https://img.shields.io/badge/pytest-52_passing-15803d?style=flat-square)](#quickstart)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
 </div>

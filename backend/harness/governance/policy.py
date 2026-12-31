@@ -1,7 +1,7 @@
 """Policy Engine (PDP/PEP) enforcing clinical safety, DPDP, quota & export rules."""
 from __future__ import annotations
 
-from typing import Any, Dict, FrozenSet, Tuple
+from typing import Any, Dict, FrozenSet, Optional, Tuple
 
 from pydantic import BaseModel
 
@@ -43,7 +43,17 @@ class PolicyEngine:
             return False, "Patient memory write blocked: only doctor-approved facts may be stored."
         return True, "ok"
 
-    def check_tool_call(self, tool_name: str, params: Dict[str, Any]) -> Tuple[bool, str]:
+    def check_tool_call(
+        self,
+        tool_name: str,
+        params: Dict[str, Any],
+        *,
+        agent_id: Optional[str] = None,
+        agent_registry: Any = None,
+    ) -> Tuple[bool, str]:
         if not isinstance(params, dict):
             return False, f"Tool '{tool_name}' parameters must be a dict."
+        if agent_id and agent_registry is not None:
+            if not agent_registry.can_use_tool(agent_id, tool_name):
+                return False, f"Tool '{tool_name}' blocked: agent '{agent_id}' lacks permission."
         return True, "ok"

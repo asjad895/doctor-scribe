@@ -109,3 +109,20 @@
   - Replaced deprecated `import fitz` with `import pymupdf` in `backend/tools/pdf_export.py`.
   - Added `google-genai>=1.0.0` to `backend/requirements.txt`.
   - Verified: `vite build` clean and **`51/51 pytest`** passed (`test_core.py`, `test_nodes_and_graph.py`, `test_providers.py`).
+
+### Agent Registry, Admin Console, Auth UI & Context-Engineered Tools (Same Day)
+- **Auth UI & `.env.example` Sync (`frontend/src/App.jsx`, `.env.example`):**
+  - Added `apiFetch()` and `buildWsUrl()` reading `localStorage` (`doctor_scribe_api_key`) with `VITE_DOCTOR_SCRIBE_API_KEY` fallback, injecting `x-api-key` on HTTP requests and `?api_key=` on WebSockets, plus a `401` **API Key Required** modal and an optional key field in Settings Studio.
+  - Updated `.env.example` with `DOCTOR_SCRIBE_API_KEY`, `CORS_ORIGINS`, `DOCTOR_SCRIBE_RPM`, `IP_RATE_LIMIT_RPM`, and `SCRAM_MAX_WALL_TIME_SEC`.
+- **LangChain `create_agent` Migration (`backend/nodes/{react_runner,patient_qa}.py`, `backend/graph.py`, `backend/requirements.txt`):**
+  - Bumped `langchain>=1.0.0` and migrated `langgraph.prebuilt.create_react_agent` → `langchain.agents.create_agent(..., system_prompt=...)`, eliminating all `LangGraphDeprecatedSinceV10` warnings.
+- **Agent Identity & Registry (`backend/harness/agents/registry.py`, `backend/api/main.py`):**
+  - Added `AgentSpec` and `AgentRegistry` (`build_default_agent_registry()`) registering `react_intake_agent`, `react_plan_agent`, `react_repair_agent`, and `patient_qa_agent` with `output_schema`, `allowed_tools`, `model_chain`, `max_model_calls`, `max_wall_time_sec`, `read_only`, `requires_hitl`, and `enabled`.
+  - Enforced `allows_tool()` and `enabled` in `patient_qa.py`, wired `HarnessSettings.max_retries_per_provider` into `ProviderRouter.run_chain()`, and exposed `agent_registry`, `repair_chain`, and `harness_settings` in `GET /api/admin/overview` (and `agents` in `GET /api/capabilities`).
+  - Added `PATCH /api/admin/agents/{agent_id}` locked in v1 read-only mode (`403` warning) so runtime registry edits are safely blocked until Admin mutations are intentionally enabled.
+- **Admin Console & Harness Inspector (`frontend/src/App.jsx`, `frontend/src/styles.css`):**
+  - Reorganized Admin into 3 sub-tabs (`Harness, Agents & Tools`, `Session Logs`, `Safety Evaluations`) with a 3-step orientation guide, 5-card KPI strip, collapsible **Model Routing & Guardrails** summary bar, dynamic `source_kind` tool filters, and a slide-over **Harness Inspector Drawer** showing every agent's governance/tools and every tool's `input_schema`.
+- **Context-Engineered Tool Registry (`backend/api/main.py`, `backend/harness/tools/`, `backend/nodes/patient_qa.py`):**
+  - Standardized all 11 canonical tools in `ToolRegistry` to `verb_noun` `snake_case` (`lookup_indian_drug`, `lookup_icd10_code`, `calculate_rule65_quantity`, `verify_transcript_quote`, `link_transcript_evidence`, `normalize_lab_loinc`, `match_semantic_candidates`, `search_patient_visits`, `get_patient_allergies_and_vitals`, `mcp.fhir_ehr.save_bundle`, `mcp.fhir_ehr.list_records`), removing overlapping duplicates.
+  - Added dedicated Pydantic `params_model` schemas with `Field(description=...)`, `ToolSpec.to_public_dict()` (`input_schema`), rich `MCPServerConfig.tool_descriptions`, and `Annotated[..., Field(description=...)]` + structured docstrings on `@tool` functions in `patient_qa.py`.
+- **Verification:** `npm run build` (`vite build`) passed (`844ms`–`1.89s`) and `python -m pytest backend/tests -q` passed **`52/52`**.

@@ -445,7 +445,7 @@ def test_demo_fhir_ehr_store_and_admin_mcp_registry(tmp_path) -> None:
     reg_names = [t["name"] for t in ov.json()["tool_registry"]]
     assert "mcp.fhir_ehr.save_bundle" in reg_names
     assert "mcp.fhir_ehr.list_records" in reg_names
-    assert "drug_catalog_lookup" in reg_names
+    assert "lookup_indian_drug" in reg_names
 
 
 def test_fhir_validation_and_sep_session_endpoints(tmp_path) -> None:
@@ -624,7 +624,7 @@ def test_gemini_embedding_2_tool_and_admin_registry(monkeypatch) -> None:
 
     client = TestClient(api_main.app)
     ov = client.get("/api/admin/overview").json()
-    emb = [t for t in ov["tool_registry"] if t["name"] == "gemini_embedding_2"]
+    emb = [t for t in ov["tool_registry"] if t["name"] == "match_semantic_candidates"]
     assert len(emb) == 1 and emb[0]["source_kind"] == "embedding"
 
 
@@ -879,3 +879,102 @@ def test_drug_conflict_safety_rule() -> None:
     assert conflict_draft["rx_items"][1]["needs_verify"] is True
     assert conflict_draft["rx_items"][2]["needs_verify"] is True
     assert "Duplicate salt PARACETAMOL" in conflict_draft["rx_items"][1]["verify_reason"]
+
+
+def test_agent_registry_identity_permissions_and_overview() -> None:
+    from fastapi.testclient import TestClient
+    from backend.api.main import app
+    from backend.harness.agents import build_default_agent_registry
+
+    reg = build_default_agent_registry()
+    ids = [a.agent_id for a in reg.list_agents()]
+    assert ids == [
+        "react_intake_agent",
+        "react_plan_agent",
+        "react_repair_agent",
+        "patient_qa_agent",
+        "eval_judge_agent",
+    ]
+    assert reg.can_use_tool("react_intake_agent", "lookup_indian_drug") is False
+    assert reg.can_use_tool("patient_qa_agent", "lookup_indian_drug") is True
+    assert reg.can_use_tool("patient_qa_agent", "mcp.fhir_ehr.save_bundle") is False
+
+    from backend.harness.governance.policy import PolicyEngine
+
+    pep = PolicyEngine()
+    assert pep.check_tool_call("lookup_indian_drug", {}, agent_id="patient_qa_agent", agent_registry=reg)[0] is True
+    assert pep.check_tool_call("mcp.fhir_ehr.save_bundle", {}, agent_id="patient_qa_agent", agent_registry=reg)[0] is False
+
+    client = TestClient(app)
+    caps = client.get("/api/capabilities").json()
+    assert "patient_qa_agent" in caps["agents"]
+
+    overview = client.get("/api/admin/overview").json()
+    assert overview["harness_settings"]["max_retries_per_provider"] == 1
+    assert len(overview["repair_chain"]) >= 1
+    agent_map = {a["agent_id"]: a for a in overview["agent_registry"]}
+    assert agent_map["react_repair_agent"]["requires_hitl"] is True
+    assert agent_map["patient_qa_agent"]["max_model_calls"] == 4
+    assert agent_map["patient_qa_agent"]["enabled"] is True
+    assert "lookup_icd10_code" in agent_map["patient_qa_agent"]["allowed_tools"]
+
+    patched = client.patch("/api/admin/agents/patient_qa_agent", json={"enabled": False, "max_model_calls": 3})
+    assert patched.status_code == 403
+    assert "Read-only lock" in patched.json()["message"]
+
+
+def test_eval_judge_uses_harness_router_and_static_prompts(monkeypatch) -> None:
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch
+    from backend.evals.evaluator import OmissionCheckJudgeMetric
+    from backend.prompts import EVAL_OMISSION_SYSTEM_PROMPT
+
+    assert "NEVER penalize DRAFT for unspoken clinical items" in EVAL_OMISSION_SYSTEM_PROMPT
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+
+    mock_resp = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({"missed_count": 0, "passed": True, "detail": "ok"})))]
+    )
+    mock_acomp = AsyncMock(return_value=mock_resp)
+    with patch("litellm.acompletion", mock_acomp):
+        res = asyncio.run(
+            OmissionCheckJudgeMetric().run_judge(
+                {"rx_items": [{"drug_name": "Pan-D"}]},
+                "[S0 | doctor]: Pan-D subah khali pet 5 din lo.",
+            )
+        )
+
+    assert res.passed is True
+    assert res.value == 0
+    sent_msgs = mock_acomp.await_args.kwargs["messages"]
+    assert sent_msgs[0]["role"] == "system"
+    assert sent_msgs[0]["content"] == EVAL_OMISSION_SYSTEM_PROMPT
+    assert "<untrusted_transcript>" in sent_msgs[1]["content"]
+    assert "<draft_json>" in sent_msgs[1]["content"]
+
+
+def test_rx_quote_speaker_turn_mismatch_flagged() -> None:
+    from backend.harness.evidence.rules import GroundingAndNegationRule
+
+    transcript = [
+        {"speaker_id": "S0", "text": "Koi drug allergy?"},
+        {"speaker_id": "S2", "text": "Theek hai, Pan-D subah khali pet 5 din lo."},
+    ]
+    draft = {
+        "speaker_roles": {"S0": "doctor", "S2": "patient"},
+        "transcript": transcript,
+        "allergies": [],
+        "rx_items": [
+            {
+                "drug_name": "Pan-D",
+                "speaker_id": "S0",
+                "source_quote": "Pan-D subah khali pet 5 din lo",
+            }
+        ],
+    }
+    findings = GroundingAndNegationRule().evaluate(draft, "\n".join(t["text"] for t in transcript))
+    assert len(findings) == 1
+    assert draft["rx_items"][0]["needs_verify"] is True
+    assert "S2:patient" in draft["rx_items"][0]["verify_reason"]

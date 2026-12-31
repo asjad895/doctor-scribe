@@ -7,6 +7,7 @@ from backend.tools.drug_lookup import IndianDrugCatalog
 from backend.tools.quote_verify import (
     check_allergy_negation_flip,
     check_rx_speaker_attribution,
+    verify_quote_speaker_turn,
     verify_source_quote,
 )
 from backend.tools.rule65_math import calculate_total_quantity, infer_unit_label
@@ -98,6 +99,14 @@ class GroundingAndNegationRule:
             s_err = check_rx_speaker_attribution(item, speaker_roles)
             if s_err:
                 issues.append(s_err)
+            t_err = verify_quote_speaker_turn(
+                item.get("source_quote"),
+                item.get("speaker_id"),
+                draft.get("transcript") or [],
+                speaker_roles,
+            )
+            if t_err:
+                issues.append(t_err)
             if issues:
                 item["needs_verify"] = True
                 existing = item.get("verify_reason")

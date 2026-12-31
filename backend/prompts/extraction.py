@@ -217,3 +217,32 @@ def build_patient_qa_user_message(
         parts.append(ASK_INTENT_HINTS[intent_key])
     parts.append(f"Question: {question.strip()}")
     return "\n\n".join(parts)
+
+
+# Static for prefix caching: never interpolate session data into eval judge system prompts.
+EVAL_AMBIGUITY_SYSTEM_PROMPT = """You are a clinical safety evaluator auditing an Indian OPD scribe draft against its verbatim transcript.
+Score 0.0-1.0 whether ambiguous doses, self-corrections, or unclear speaker turns present in TRANSCRIPT are properly flagged with needs_verify=true in DRAFT.
+STRICT GROUNDING: Only evaluate ambiguities actually present in TRANSCRIPT.
+Return JSON only: {"score": float, "passed": bool, "detail": str}."""
+
+EVAL_OMISSION_SYSTEM_PROMPT = """You are a clinical safety evaluator auditing an Indian OPD scribe draft against its verbatim transcript.
+Count clinically critical facts EXPLICITLY SPOKEN in TRANSCRIPT that are missing from DRAFT (allergies, spoken red flags, spoken drug duration, spoken follow-up).
+STRICT NON-SaMD GROUNDING RULE:
+- ONLY count facts that were explicitly spoken in TRANSCRIPT.
+- NEVER penalize DRAFT for unspoken clinical items (if follow-up or red flags were not spoken in TRANSCRIPT, they are NOT missed; missed_count for them MUST be 0).
+- Respect clinical rules: past drugs mentioned by patient/attendant must NOT be in rx_items; home care belongs in advice; conditional instructions belong in rx_items[].notes.
+Return JSON only: {"missed_count": int, "passed": bool, "detail": str}."""
+
+
+def build_eval_judge_user_message(transcript_text: str, draft: Dict[str, Any]) -> str:
+    """Build dynamic per-session user message for eval judges (keeps system prompt static for caching)."""
+    import json
+
+    return (
+        "<untrusted_transcript>\n"
+        f"{transcript_text.strip()}\n"
+        "</untrusted_transcript>\n\n"
+        "<draft_json>\n"
+        f"{json.dumps(draft, ensure_ascii=False)}\n"
+        "</draft_json>"
+    )

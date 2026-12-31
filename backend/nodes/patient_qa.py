@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Annotated, Any, Dict, List, Optional, Sequence, Tuple
+
+from pydantic import Field, PrivateAttr
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -18,9 +20,9 @@ from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import BaseTool, tool
 from langchain_core.utils.function_calling import convert_to_openai_tool
-from langgraph.prebuilt import create_react_agent
-from pydantic import PrivateAttr
+from langchain.agents import create_agent
 
+from backend.harness.agents import build_default_agent_registry
 from backend.harness.governance.budget import EncounterBudgetTracker
 from backend.harness.router import ProviderRouter
 from backend.prompts import PATIENT_QA_SYSTEM_PROMPT, build_patient_qa_user_message
@@ -200,8 +202,17 @@ def build_patient_qa_tools(
     cat = catalog or IndianDrugCatalog()
 
     @tool
-    def search_patient_visits(query: str = "") -> str:
-        """Search this patient's approved OPD visits by symptom, diagnosis, drug name, or date."""
+    def search_patient_visits(
+        query: Annotated[
+            str,
+            Field(description="Symptom, diagnosis, drug brand/generic, or YYYY-MM-DD date. Pass '' to list recent visits."),
+        ] = "",
+    ) -> str:
+        """Search this patient's approved OPD visits (read-only).
+
+        Use when the doctor asks about past consultations, prior prescriptions, or visit dates.
+        Returns a JSON list of matching visit summaries (session_id, date, diagnosis, rx_items, vitals).
+        """
         try:
             hits = search_visits_records(visits, query=query, limit=10)
             return json.dumps(hits, ensure_ascii=False)
@@ -210,15 +221,28 @@ def build_patient_qa_tools(
 
     @tool
     def get_patient_allergies_and_vitals() -> str:
-        """Return longitudinal vitals (BP, pulse, temp, SpO2) and confirmed/negated allergies across visits."""
+        """Fetch longitudinal vitals timeline and confirmed/negated allergies across all approved visits.
+
+        Use before answering questions about allergy safety, BP/pulse/SpO2 trends, or baseline vitals.
+        Returns JSON with `active_allergies`, `negated_allergies`, and `vitals_timeline`.
+        """
         try:
             return json.dumps(extract_vitals_and_allergies(visits), ensure_ascii=False)
         except Exception as exc:
             return json.dumps({"error": f"get_patient_allergies_and_vitals failed: {exc}"})
 
     @tool
-    def lookup_indian_drug(brand_name: str) -> str:
-        """Look up an Indian medicine brand in the catalog to see its ALL CAPS generic salt and strength."""
+    def lookup_indian_drug(
+        brand_name: Annotated[
+            str,
+            Field(description="Indian medicine brand or generic query, e.g. 'Dolo 650', 'Augmentin 625', or 'Pan-D'."),
+        ],
+    ) -> str:
+        """Look up an Indian medicine brand in the verified drug catalog.
+
+        Use to verify exact ALL CAPS generic salt composition, strength, and pack form before answering dosing/interaction questions.
+        Returns JSON with `drug_name`, `generic_name` (ALL CAPS), and `strength`, or `{"found": false}`.
+        """
         try:
             hit = cat.lookup(brand_name)
             return json.dumps(hit or {"found": False, "brand_name": brand_name}, ensure_ascii=False)
@@ -226,8 +250,17 @@ def build_patient_qa_tools(
             return json.dumps({"error": f"lookup_indian_drug failed: {exc}"})
 
     @tool
-    def lookup_icd10_code(diagnosis_text: str) -> str:
-        """Look up matching ICD-10 diagnosis codes for a clinical condition or symptom."""
+    def lookup_icd10_code(
+        diagnosis_text: Annotated[
+            str,
+            Field(description="Clinical condition or symptom phrase in English/Hinglish, e.g. 'viral fever' or 'hypertension'."),
+        ],
+    ) -> str:
+        """Look up matching ICD-10 diagnosis codes for a clinical condition or symptom.
+
+        Use when the doctor asks for ICD-10 coding or standard classification of a diagnosis.
+        Returns JSON with `code`, `display`, and `system` (`http://hl7.org/fhir/sid/icd-10`), or `{"found": false}`.
+        """
         try:
             hits = lookup_icd10(diagnosis_text)
             return json.dumps(hits or {"found": False, "query": diagnosis_text}, ensure_ascii=False)
@@ -249,19 +282,24 @@ async def run_patient_qa_agent(
 ) -> Dict[str, Any]:
     """Run bounded multi-step Patient Q&A and return answer + foldable reasoning blocks."""
     active_router = router or ProviderRouter()
+    agent_spec = build_default_agent_registry().get("patient_qa_agent")
+    if agent_spec and not agent_spec.enabled:
+        raise RuntimeError("patient_qa_agent is disabled by admin.")
     budget = EncounterBudgetTracker()
-    tools = build_patient_qa_tools(visits, catalog=catalog)
+    all_tools = build_patient_qa_tools(visits, catalog=catalog)
+    tools = [t for t in all_tools if agent_spec is None or agent_spec.allows_tool(t.name)]
+    max_calls = agent_spec.max_model_calls if agent_spec else 4
     model = PatientQAChatModel(
         router=active_router,
         budget=budget,
         providers=ProviderFactory.build_llm_chain(),
-        max_model_calls=4,
+        max_model_calls=max_calls,
     )
-    agent = create_react_agent(
+    agent = create_agent(
         model=model,
         tools=tools,
-        prompt=PATIENT_QA_SYSTEM_PROMPT,
-        name="patient_qa_agent",
+        system_prompt=PATIENT_QA_SYSTEM_PROMPT,
+        name=agent_spec.agent_id if agent_spec else "patient_qa_agent",
     )
     brief = f"Patient ID: {patient_id} · Approved visits on file: {len(visits)}"
     user_msg = build_patient_qa_user_message(brief, question, chat_history=chat_history, intent=intent)

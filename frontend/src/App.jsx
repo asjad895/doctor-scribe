@@ -3,6 +3,51 @@ import { findMatchedTurnIndex, getHighlightRanges, getTurnTimes, setEvidenceSyno
 import RichAgentContent from "./RichAgentContent";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
+const API_KEY_STORAGE = "doctor_scribe_api_key";
+
+function getStoredApiKey() {
+  try {
+    const saved = localStorage.getItem(API_KEY_STORAGE);
+    if (saved && saved.trim()) return saved.trim();
+  } catch {
+    /* ignore storage errors */
+  }
+  return (import.meta.env.VITE_DOCTOR_SCRIBE_API_KEY || "").trim();
+}
+
+function setStoredApiKey(key) {
+  try {
+    const trimmed = String(key || "").trim();
+    if (trimmed) {
+      localStorage.setItem(API_KEY_STORAGE, trimmed);
+    } else {
+      localStorage.removeItem(API_KEY_STORAGE);
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+async function apiFetch(url, options = {}) {
+  const apiKey = getStoredApiKey();
+  const headers = new Headers(options.headers || {});
+  if (apiKey && !headers.has("x-api-key") && !headers.has("Authorization")) {
+    headers.set("x-api-key", apiKey);
+  }
+  const res = await fetch(url, { ...options, headers });
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("doctor-scribe:auth-required"));
+  }
+  return res;
+}
+
+function buildWsUrl(path) {
+  const wsBase = API_BASE.replace(/^http/i, "ws");
+  const apiKey = getStoredApiKey();
+  if (!apiKey) return `${wsBase}${path}`;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${wsBase}${path}${sep}api_key=${encodeURIComponent(apiKey)}`;
+}
 
 function buildSoapNote(draft, patientId) {
   if (!draft) return { s: "", o: "", a: "", p: "", text: "" };
@@ -112,7 +157,7 @@ async function fetchWithRetry(url, options = {}, retries = 2) {
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      const res = await fetch(url, options);
+      const res = await apiFetch(url, options);
       if (res.status < 500 || attempt === retries) return res;
     } catch (err) {
       lastErr = err;
@@ -231,7 +276,16 @@ export default function App() {
   const [labReport, setLabReport] = useState(null);
   const [adminOverview, setAdminOverview] = useState(null);
   const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState(() => getStoredApiKey());
+  const [authError, setAuthError] = useState("");
   const [settingsSubTab, setSettingsSubTab] = useState("profile");
+  const [adminSubTab, setAdminSubTab] = useState("harness");
+  const [toolKindFilter, setToolKindFilter] = useState("all");
+  const [toolSearch, setToolSearch] = useState("");
+  const [selectedHarnessItem, setSelectedHarnessItem] = useState(null);
+  const [showRoutingDetails, setShowRoutingDetails] = useState(false);
+  const [registryLockMsg, setRegistryLockMsg] = useState("");
   const [noteViewMode, setNoteViewMode] = useState("opd");
   const [soapCopied, setSoapCopied] = useState(false);
   const [activeDemoVideo, setActiveDemoVideo] = useState("e2e");
@@ -284,7 +338,7 @@ export default function App() {
 
   async function refreshRecentSessions() {
     try {
-      const res = await fetch(`${API_BASE}/admin/evals`);
+      const res = await apiFetch(`${API_BASE}/admin/evals`);
       const data = await res.json();
       setRecentSessions(data.session_logs || []);
     } catch {
@@ -308,6 +362,7 @@ export default function App() {
         setShowContextMenu(false);
         setShowDemoPicker(false);
         setExpandedEvalSession(null);
+        setSelectedHarnessItem(null);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -330,31 +385,45 @@ export default function App() {
     const onKeyDown = (e) => {
       if (e.key !== "Escape") return;
       if (expandedEvalSession) setExpandedEvalSession(null);
+      if (selectedHarnessItem) setSelectedHarnessItem(null);
       if (showTemplateModal) setShowTemplateModal(false);
       if (mobileSidebarOpen) setMobileSidebarOpen(false);
       if (mobileNavOpen) setMobileNavOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [expandedEvalSession, showTemplateModal, mobileSidebarOpen, mobileNavOpen]);
+  }, [expandedEvalSession, selectedHarnessItem, showTemplateModal, mobileSidebarOpen, mobileNavOpen]);
 
   useEffect(() => {
-    fetch(`${API_BASE}/demos`)
-      .then((r) => r.json())
+    const onAuthRequired = () => {
+      setAuthError("API key required or invalid. Enter DOCTOR_SCRIBE_API_KEY to continue.");
+      setShowAuthModal(true);
+    };
+    window.addEventListener("doctor-scribe:auth-required", onAuthRequired);
+    return () => window.removeEventListener("doctor-scribe:auth-required", onAuthRequired);
+  }, []);
+
+  function loadInitialData() {
+    apiFetch(`${API_BASE}/demos`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((d) => setDemos(d.cases || []))
       .catch(() => setStatus("Backend not reachable yet — start FastAPI on port 8000."));
 
-    fetch(`${API_BASE}/settings`)
-      .then((r) => r.json())
-      .then((d) => d.settings && setSettings((s) => ({ ...s, ...d.settings })))
+    apiFetch(`${API_BASE}/settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.settings && setSettings((s) => ({ ...s, ...d.settings })))
       .catch(() => {});
 
-    fetch(`${API_BASE}/capabilities`)
-      .then((r) => r.json())
-      .then((d) => d.evidence_synonyms && setEvidenceSynonyms(d.evidence_synonyms))
+    apiFetch(`${API_BASE}/capabilities`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.evidence_synonyms && setEvidenceSynonyms(d.evidence_synonyms))
       .catch(() => {});
 
     refreshRecentSessions();
+  }
+
+  useEffect(() => {
+    loadInitialData();
   }, []);
 
   useEffect(() => {
@@ -384,7 +453,7 @@ export default function App() {
     setTab("consult");
     setShowContextMenu(false);
     try {
-      const res = await fetch(`${API_BASE}/admin/sessions/${encodeURIComponent(log.session_id)}`);
+      const res = await apiFetch(`${API_BASE}/admin/sessions/${encodeURIComponent(log.session_id)}`);
       if (!res.ok) return;
       const data = await res.json();
       if (data.draft) {
@@ -411,7 +480,7 @@ export default function App() {
     try {
       const form = new FormData();
       form.append("file", file, file.name || "lab_report");
-      const res = await fetch(`${API_BASE}/labs/extract?patient_id=${encodeURIComponent(patientId || "PAT-DEMO-001")}`, {
+      const res = await apiFetch(`${API_BASE}/labs/extract?patient_id=${encodeURIComponent(patientId || "PAT-DEMO-001")}`, {
         method: "POST",
         body: form,
       });
@@ -473,10 +542,9 @@ export default function App() {
       setStreamStats({ chunks: 0, bytes: 0 });
 
       const wsSid = sessionId || `ses_${Math.random().toString(16).slice(2, 10)}`;
-      const wsBase = API_BASE.replace(/^http/i, "ws");
       let wsSentChunks = 0;
       try {
-        const ws = new WebSocket(`${wsBase}/sep/sessions/${encodeURIComponent(wsSid)}/audio`);
+        const ws = new WebSocket(buildWsUrl(`/sep/sessions/${encodeURIComponent(wsSid)}/audio`));
         ws.onmessage = (msgEv) => {
           try {
             const payload = JSON.parse(msgEv.data);
@@ -568,13 +636,12 @@ export default function App() {
     setSeconds(0);
     setListening(true);
     try {
-      const audioRes = await fetch(`${API_BASE}/demos/audio`);
+      const audioRes = await apiFetch(`${API_BASE}/demos/audio`);
       if (!audioRes.ok) throw new Error("Failed to fetch demo WAV");
       const buf = await audioRes.arrayBuffer();
       const bytes = new Uint8Array(buf);
       const wsSid = `ses_${Math.random().toString(16).slice(2, 10)}`;
-      const wsBase = API_BASE.replace(/^http/i, "ws");
-      const ws = new WebSocket(`${wsBase}/sep/sessions/${encodeURIComponent(wsSid)}/audio`);
+      const ws = new WebSocket(buildWsUrl(`/sep/sessions/${encodeURIComponent(wsSid)}/audio`));
 
       const transcriptPayload = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("Stream transcription timeout")), 60000);
@@ -668,7 +735,7 @@ export default function App() {
     setWorkspaceAskMessages((prev) => [...prev, { role: "doctor", text: q, intent: intentOverride }]);
     setWorkspaceAskLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/patients/${encodeURIComponent(pid)}/ask`, {
+      const res = await apiFetch(`${API_BASE}/patients/${encodeURIComponent(pid)}/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q, intent: intentOverride || null }),
@@ -789,7 +856,7 @@ export default function App() {
 
   async function handleApprove() {
     if (!draft) return;
-    const res = await fetch(`${API_BASE}/approve`, {
+    const res = await apiFetch(`${API_BASE}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -808,7 +875,7 @@ export default function App() {
 
   async function handleFhirExport() {
     if (!draft) return;
-    const res = await fetch(`${API_BASE}/export/fhir`, {
+    const res = await apiFetch(`${API_BASE}/export/fhir`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ draft: { ...draft, patient_id: patientId, session_id: sessionId || "" } }),
@@ -824,7 +891,7 @@ export default function App() {
 
   async function handleDownloadPdf() {
     if (!draft) return;
-    const res = await fetch(`${API_BASE}/export/pdf`, {
+    const res = await apiFetch(`${API_BASE}/export/pdf`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ draft: { ...draft, patient_id: patientId, session_id: sessionId || "" } }),
@@ -847,7 +914,7 @@ export default function App() {
   async function openPatientsTab() {
     setTab("patients");
     try {
-      const res = await fetch(`${API_BASE}/patients`);
+      const res = await apiFetch(`${API_BASE}/patients`);
       const data = await res.json();
       setPatients(data.patients || []);
     } catch {
@@ -859,8 +926,8 @@ export default function App() {
     setSelectedPatient(pid);
     setAskMessages([]);
     const [visitsRes, qaRes] = await Promise.all([
-      fetch(`${API_BASE}/patients/${encodeURIComponent(pid)}`),
-      fetch(`${API_BASE}/patients/${encodeURIComponent(pid)}/ask`).catch(() => null),
+      apiFetch(`${API_BASE}/patients/${encodeURIComponent(pid)}`),
+      apiFetch(`${API_BASE}/patients/${encodeURIComponent(pid)}/ask`).catch(() => null),
     ]);
     const data = await visitsRes.json();
     setVisits(data.visits || []);
@@ -877,7 +944,7 @@ export default function App() {
     setAskMessages((prev) => [...prev, { role: "doctor", text: q }]);
     setAskLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/patients/${encodeURIComponent(selectedPatient)}/ask`, {
+      const res = await apiFetch(`${API_BASE}/patients/${encodeURIComponent(selectedPatient)}/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q }),
@@ -901,7 +968,7 @@ export default function App() {
   async function clearPatientAsk() {
     if (!selectedPatient || askLoading) return;
     try {
-      await fetch(`${API_BASE}/patients/${encodeURIComponent(selectedPatient)}/ask`, {
+      await apiFetch(`${API_BASE}/patients/${encodeURIComponent(selectedPatient)}/ask`, {
         method: "DELETE",
       });
       setAskMessages([]);
@@ -912,7 +979,7 @@ export default function App() {
 
   async function loadMemory() {
     try {
-      const res = await fetch(`${API_BASE}/memory`);
+      const res = await apiFetch(`${API_BASE}/memory`);
       const data = await res.json();
       setMemoryItems(data.items || []);
     } catch {
@@ -921,13 +988,13 @@ export default function App() {
   }
 
   async function deleteMemory(id) {
-    await fetch(`${API_BASE}/memory/${id}`, { method: "DELETE" });
+    await apiFetch(`${API_BASE}/memory/${id}`, { method: "DELETE" });
     loadMemory();
   }
 
   async function openAdminSession(sid) {
     try {
-      const res = await fetch(`${API_BASE}/admin/sessions/${encodeURIComponent(sid)}`);
+      const res = await apiFetch(`${API_BASE}/admin/sessions/${encodeURIComponent(sid)}`);
       if (!res.ok) return;
       setSelectedSessionDetail(await res.json());
     } catch {
@@ -940,8 +1007,8 @@ export default function App() {
     try {
       const qs = dayValue ? `?day=${encodeURIComponent(dayValue)}` : "";
       const [res, ovRes] = await Promise.all([
-        fetch(`${API_BASE}/admin/evals${qs}`),
-        fetch(`${API_BASE}/admin/overview`),
+        apiFetch(`${API_BASE}/admin/evals${qs}`),
+        apiFetch(`${API_BASE}/admin/overview`),
       ]);
       const data = await res.json();
       if (ovRes.ok) setAdminOverview(await ovRes.json());
@@ -960,7 +1027,7 @@ export default function App() {
 
   async function triggerFullAsyncEval(dayValue = evalDay) {
     try {
-      const res = await fetch(`${API_BASE}/admin/evals/run`, {
+      const res = await apiFetch(`${API_BASE}/admin/evals/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ day: dayValue || null, include_judges: true }),
@@ -969,7 +1036,7 @@ export default function App() {
       if (!started.job_id) return;
       setEvalJob(started);
       const poll = async () => {
-        const jr = await fetch(`${API_BASE}/admin/evals/jobs/${encodeURIComponent(started.job_id)}`);
+        const jr = await apiFetch(`${API_BASE}/admin/evals/jobs/${encodeURIComponent(started.job_id)}`);
         if (!jr.ok) return;
         const job = await jr.json();
         setEvalJob(job);
@@ -985,8 +1052,44 @@ export default function App() {
     }
   }
 
+  async function updateAdminAgent(agentId, patch) {
+    setRegistryLockMsg(
+      `Read-only lock: runtime edits to '${agentId}' via API are disabled in v1. Update backend/harness/agents/registry.py instead.`
+    );
+    try {
+      const res = await apiFetch(`${API_BASE}/admin/agents/${encodeURIComponent(agentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRegistryLockMsg(data.message || data.detail || "Registry edits are locked in read-only mode.");
+        return;
+      }
+      if (data.ok && data.agent) {
+        setAdminOverview((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            agent_registry: (prev.agent_registry || []).map((a) =>
+              a.agent_id === agentId ? data.agent : a
+            ),
+          };
+        });
+        setSelectedHarnessItem((prev) =>
+          prev && prev.type === "agent" && prev.item.agent_id === agentId
+            ? { type: "agent", item: data.agent }
+            : prev
+        );
+      }
+    } catch {
+      /* ignore transient error */
+    }
+  }
+
   async function saveSettings() {
-    await fetch(`${API_BASE}/settings`, {
+    await apiFetch(`${API_BASE}/settings`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ settings }),
@@ -2693,6 +2796,18 @@ export default function App() {
                             placeholder="City OPD Clinic, Mumbai"
                           />
                         </label>
+                        <label>
+                          API Access Key (Optional)
+                          <input
+                            type="password"
+                            value={apiKeyInput}
+                            onChange={(e) => {
+                              setApiKeyInput(e.target.value);
+                              setStoredApiKey(e.target.value);
+                            }}
+                            placeholder="Leave blank if DOCTOR_SCRIBE_API_KEY is unset"
+                          />
+                        </label>
                       </div>
                     </div>
 
@@ -2928,9 +3043,71 @@ export default function App() {
                   String(l.error || "").toLowerCase().includes(q)
                 );
               });
+              const agentsList = adminOverview?.agent_registry || [];
+              const toolsList = adminOverview?.tool_registry || [];
+              const filteredTools = toolsList.filter((t) => {
+                if (toolKindFilter !== "all" && String(t.source_kind || "native") !== toolKindFilter) return false;
+                const q = toolSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  String(t.name || "").toLowerCase().includes(q) ||
+                  String(t.description || "").toLowerCase().includes(q)
+                );
+              });
+              const hitlAgents = agentsList.filter((a) => a.requires_hitl).length;
+              const openBreakers = toolsList.filter((t) => t.circuit_breaker_open).length;
               return (
               <>
-                <div className="admin-kpi-grid no-print">
+                <div className="card no-print">
+                  <div className="card-head">
+                    <div>
+                      <h3>Admin Console — Harness, Logs &amp; Evals</h3>
+                      <p className="muted" style={{ margin: "4px 0 0" }}>
+                        Inspect every registered agent, tool, fallback chain, session audit log, and safety evaluation from one place.
+                      </p>
+                    </div>
+                    <div className="actions-inline">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => runAdminEvals(evalDay)}
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                  </div>
+                  <div className="admin-guide-grid">
+                    {[
+                      {
+                        id: "harness",
+                        step: "1. Harness & Agents",
+                        desc: "Review agent identities, tool permissions, fallback chains & circuit breakers. Click any card/row to inspect.",
+                      },
+                      {
+                        id: "logs",
+                        step: "2. Session Logs",
+                        desc: "Audit every consult (approved, draft, or failed). Click any row to open the full session.",
+                      },
+                      {
+                        id: "evals",
+                        step: "3. Safety Evaluations",
+                        desc: "Run 10 deterministic + 2 AI Judge metrics asynchronously and inspect per-visit breakdowns.",
+                      },
+                    ].map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        className={`admin-guide-step ${adminSubTab === g.id ? "active" : ""}`}
+                        onClick={() => setAdminSubTab(g.id)}
+                      >
+                        <strong>{g.step}</strong>
+                        <span>{g.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="admin-kpi-grid admin-kpi-5 no-print">
                   <div className="admin-kpi-card">
                     <span className="admin-kpi-label">Total Sessions</span>
                     <strong className="admin-kpi-value">{totalLogs}</strong>
@@ -2942,9 +3119,14 @@ export default function App() {
                     <span className="muted">{evalResults.length} evaluated visit(s)</span>
                   </div>
                   <div className="admin-kpi-card">
-                    <span className="admin-kpi-label">Registered Tools &amp; MCP</span>
-                    <strong className="admin-kpi-value">{(adminOverview?.tool_registry || []).length}</strong>
-                    <span className="muted">{adminOverview?.ehr_records_count ?? 0} FHIR EHR record(s)</span>
+                    <span className="admin-kpi-label">Registered Agents</span>
+                    <strong className="admin-kpi-value">{agentsList.length}</strong>
+                    <span className="muted">{hitlAgents} HITL-gated · {agentsList.length - hitlAgents} autonomous</span>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <span className="admin-kpi-label">Tools &amp; MCP</span>
+                    <strong className="admin-kpi-value">{toolsList.length}</strong>
+                    <span className="muted">{openBreakers} open breaker(s) · {adminOverview?.ehr_records_count ?? 0} EHR</span>
                   </div>
                   <div className="admin-kpi-card">
                     <span className="admin-kpi-label">Rate Limit</span>
@@ -2952,48 +3134,221 @@ export default function App() {
                     <span className="muted">Per-doctor safety cap</span>
                   </div>
                 </div>
-                {adminOverview && (
-                  <div className="card no-print">
-                    <div className="card-head">
-                      <h3>Harness Tool &amp; MCP Registry</h3>
-                      <div className="actions-inline">
-                        <span className="pill">{adminOverview.rate_limit_rpm} req/min</span>
-                        <span className="pill pill-ok">{adminOverview.ehr_records_count ?? 0} EHR record(s)</span>
+
+                <div className="settings-subtabs no-print">
+                  <button
+                    type="button"
+                    className={`subtab-btn ${adminSubTab === "harness" ? "active" : ""}`}
+                    onClick={() => setAdminSubTab("harness")}
+                  >
+                    Harness, Agents &amp; Tools ({agentsList.length + toolsList.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`subtab-btn ${adminSubTab === "logs" ? "active" : ""}`}
+                    onClick={() => setAdminSubTab("logs")}
+                  >
+                    Session Logs ({totalLogs})
+                  </button>
+                  <button
+                    type="button"
+                    className={`subtab-btn ${adminSubTab === "evals" ? "active" : ""}`}
+                    onClick={() => setAdminSubTab("evals")}
+                  >
+                    Safety Evaluations ({evalResults.length})
+                  </button>
+                </div>
+
+                {adminSubTab === "harness" && adminOverview && (
+                  <>
+                    <div className="card no-print">
+                      <div className="card-head">
+                        <div>
+                          <h3>Model Routing &amp; Guardrails</h3>
+                          <p className="muted" style={{ margin: "4px 0 0" }}>
+                            STT: <code>{(adminOverview.stt_chain || [])[0] || "—"}</code>
+                            {(adminOverview.stt_chain || []).length > 1 ? ` (+${adminOverview.stt_chain.length - 1} fallbacks)` : ""}
+                            {" · "}
+                            LLM: <code>{(adminOverview.llm_chain || [])[0] || "—"}</code>
+                            {(adminOverview.llm_chain || []).length > 1 ? ` (+${adminOverview.llm_chain.length - 1} fallbacks)` : ""}
+                            {" · "}
+                            Max {adminOverview.harness_settings?.max_retries_per_provider ?? 1} retry · {adminOverview.harness_settings?.max_wall_time_sec ?? 25}s SLA
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setShowRoutingDetails((v) => !v)}
+                        >
+                          {showRoutingDetails ? "Hide Details ▲" : "Show Routing Details ▼"}
+                        </button>
+                      </div>
+                      {showRoutingDetails && (
+                      <div className="chain-list" style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+                        <div className="chain-row">
+                          <span className="chain-label">STT Chain</span>
+                          <div className="chain-pills">
+                            {(adminOverview.stt_chain || []).map((name, idx) => (
+                              <React.Fragment key={name}>
+                                {idx > 0 && <span className="chain-arrow">→</span>}
+                                <span className={`pill ${idx === 0 ? "pill-ok" : ""}`}><code>{name}</code></span>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="chain-row">
+                          <span className="chain-label">LLM Chain</span>
+                          <div className="chain-pills">
+                            {(adminOverview.llm_chain || []).map((name, idx) => (
+                              <React.Fragment key={name}>
+                                {idx > 0 && <span className="chain-arrow">→</span>}
+                                <span className={`pill ${idx === 0 ? "pill-ok" : ""}`}><code>{name}</code></span>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="chain-row">
+                          <span className="chain-label">Repair Chain</span>
+                          <div className="chain-pills">
+                            {(adminOverview.repair_chain || []).map((name, idx) => (
+                              <React.Fragment key={name}>
+                                {idx > 0 && <span className="chain-arrow">→</span>}
+                                <span className={`pill ${idx === 0 ? "pill-ok" : ""}`}><code>{name}</code></span>
+                              </React.Fragment>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="chain-row">
+                          <span className="chain-label">Triage / Blocked</span>
+                          <div className="chain-pills">
+                            <span className="pill">Triage: <code>{adminOverview.triage_model || "—"}</code></span>
+                            {(adminOverview.blocked_primary_models || []).map((m) => (
+                              <span key={m} className="pill pill-warn">Blocked: {m}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      )}
+                    </div>
+
+                    <div className="card no-print">
+                      <div className="card-head">
+                        <div>
+                          <h3>Registered Agent Identities ({agentsList.length})</h3>
+                          <p className="muted" style={{ margin: "2px 0 0" }}>
+                            Click any agent card to inspect its output schema, allowed tools, budget, and HITL policy.
+                          </p>
+                        </div>
+                        <span className="pill pill-ok">Least-Privilege Active</span>
+                      </div>
+                      <div className="agent-card-grid">
+                        {agentsList.map((a) => (
+                          <button
+                            key={a.agent_id}
+                            type="button"
+                            className="agent-card"
+                            onClick={() => setSelectedHarnessItem({ type: "agent", item: a })}
+                          >
+                            <div className="agent-card-top">
+                              <div>
+                                <code>{a.agent_id}</code>
+                                <div className="agent-role">{a.role}</div>
+                              </div>
+                              <div className="actions-inline">
+                                <span className={`pill ${a.enabled !== false ? "pill-ok" : "pill-warn"}`}>
+                                  {a.enabled !== false ? "Enabled" : "Disabled"}
+                                </span>
+                                <span className={`pill ${a.requires_hitl ? "pill-ok" : ""}`}>
+                                  {a.requires_hitl ? "HITL" : "Autonomous"}
+                                </span>
+                                {a.read_only && <span className="pill">Read-Only</span>}
+                              </div>
+                            </div>
+                            <p className="muted" style={{ margin: "6px 0 10px", textAlign: "left" }}>{a.description}</p>
+                            <div className="agent-card-meta">
+                              <span>Schema: <strong>{a.output_schema}</strong></span>
+                              <span>Max calls: <strong>{a.max_model_calls}</strong></span>
+                              <span>Tools: <strong>{(a.allowed_tools || []).length}</strong></span>
+                            </div>
+                          </button>
+                        ))}
                       </div>
                     </div>
-                    <table className="rx-table">
-                      <thead>
-                        <tr>
-                          <th>Tool / MCP Name</th>
-                          <th>Kind</th>
-                          <th>Description</th>
-                          <th>Timeout</th>
-                          <th>Breaker</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(adminOverview.tool_registry || []).map((t) => (
-                          <tr key={t.name}>
-                            <td><code>{t.name}</code></td>
-                            <td>
-                              <span className={`pill ${t.source_kind === "mcp" ? "pill-ok" : ""}`}>
-                                {String(t.source_kind || "native").toUpperCase()}
-                              </span>
-                            </td>
-                            <td>{t.description}</td>
-                            <td>{t.timeout_seconds}s</td>
-                            <td>
-                              <span className={`pill ${t.circuit_breaker_open ? "pill-warn" : "pill-ok"}`}>
-                                {t.circuit_breaker_open ? "OPEN" : "CLOSED"}
-                              </span>
-                            </td>
+
+                    <div className="card no-print">
+                      <div className="card-head">
+                        <div>
+                          <h3>Harness Tool &amp; MCP Registry ({filteredTools.length})</h3>
+                          <p className="muted" style={{ margin: "2px 0 0" }}>
+                            Click any tool row to inspect its full policy, timeout, and circuit breaker state.
+                          </p>
+                        </div>
+                        <div className="actions-inline">
+                          <input
+                            className="admin-search-input"
+                            value={toolSearch}
+                            onChange={(e) => setToolSearch(e.target.value)}
+                            placeholder="Filter tools or MCP…"
+                          />
+                          <div className="segmented-tabs">
+                            {["all", ...Array.from(new Set(toolsList.map((t) => String(t.source_kind || "native"))))].map((kind) => (
+                              <button
+                                key={kind}
+                                type="button"
+                                className={`seg-btn ${toolKindFilter === kind ? "active" : ""}`}
+                                onClick={() => setToolKindFilter(kind)}
+                              >
+                                {kind === "all" ? "All" : kind.toUpperCase()}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                      <table className="rx-table">
+                        <thead>
+                          <tr>
+                            <th>Tool / MCP Name</th>
+                            <th>Kind</th>
+                            <th>Description</th>
+                            <th>Timeout</th>
+                            <th>Breaker</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {filteredTools.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="muted">No tools match this filter.</td>
+                            </tr>
+                          ) : (
+                            filteredTools.map((t) => (
+                              <tr
+                                key={t.name}
+                                className="clickable-row"
+                                onClick={() => setSelectedHarnessItem({ type: "tool", item: t })}
+                              >
+                                <td><code>{t.name}</code></td>
+                                <td>
+                                  <span className={`pill ${t.source_kind === "mcp" ? "pill-ok" : ""}`}>
+                                    {String(t.source_kind || "native").toUpperCase()}
+                                  </span>
+                                </td>
+                                <td>{t.description}</td>
+                                <td>{t.timeout_seconds}s</td>
+                                <td>
+                                  <span className={`pill ${t.circuit_breaker_open ? "pill-warn" : "pill-ok"}`}>
+                                    {t.circuit_breaker_open ? "OPEN" : "CLOSED"}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
 
+                {adminSubTab === "logs" && (
                 <div className="card no-print">
                   <div className="card-head">
                     <h3>All Session Logs (Succeeded, Failed &amp; Unapproved)</h3>
@@ -3062,7 +3417,9 @@ export default function App() {
                     </tbody>
                   </table>
                 </div>
+                )}
 
+                {adminSubTab === "evals" && (
                 <div className="card no-print">
                   <div className="card-head">
                     <h3>Admin — Session Evaluations (On-Demand / By Day)</h3>
@@ -3191,6 +3548,194 @@ export default function App() {
                     </table>
                   </div>
                 </div>
+                )}
+
+                {selectedHarnessItem && (
+                  <div
+                    className="eval-drawer-backdrop no-print"
+                    onClick={() => setSelectedHarnessItem(null)}
+                  >
+                    <aside className="eval-drawer" onClick={(e) => e.stopPropagation()}>
+                      <div className="eval-drawer-head">
+                        <div>
+                          <span className="pill" style={{ marginBottom: 6 }}>
+                            {selectedHarnessItem.type === "agent" ? "Agent Identity Spec" : "Tool / MCP Spec"}
+                          </span>
+                          <h3>
+                            <code>
+                              {selectedHarnessItem.type === "agent"
+                                ? selectedHarnessItem.item.agent_id
+                                : selectedHarnessItem.item.name}
+                            </code>
+                          </h3>
+                          <div className="muted">
+                            {selectedHarnessItem.type === "agent"
+                              ? `${selectedHarnessItem.item.role} · v${selectedHarnessItem.item.version || "1.0"}`
+                              : `${String(selectedHarnessItem.item.source_kind || "native").toUpperCase()} Tool`}
+                          </div>
+                        </div>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setSelectedHarnessItem(null)}>
+                          Close ✕
+                        </button>
+                      </div>
+
+                      <div className="eval-drawer-list">
+                        <div className="eval-drawer-item">
+                          <strong>Purpose</strong>
+                          <p className="muted" style={{ margin: "6px 0 0" }}>
+                            {selectedHarnessItem.item.description}
+                          </p>
+                        </div>
+
+                        {selectedHarnessItem.type === "agent" ? (
+                          <>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Output Schema</strong>
+                                <code>{selectedHarnessItem.item.output_schema}</code>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Model Chain</strong>
+                                <code>{selectedHarnessItem.item.model_chain}</code>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Budget Limits</strong>
+                                <span>
+                                  {selectedHarnessItem.item.max_model_calls} call(s) · {selectedHarnessItem.item.max_wall_time_sec}s wall
+                                </span>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Governance</strong>
+                                <div className="actions-inline">
+                                  <span className={`pill ${selectedHarnessItem.item.requires_hitl ? "pill-ok" : ""}`}>
+                                    {selectedHarnessItem.item.requires_hitl ? "HITL Required" : "Autonomous"}
+                                  </span>
+                                  <span className="pill">
+                                    {selectedHarnessItem.item.read_only ? "Read-Only" : "Read-Write"}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Admin Runtime Control</strong>
+                                <span className="pill pill-warn">Read-Only Lock (v1)</span>
+                              </div>
+                              <p className="muted" style={{ margin: "6px 0 8px" }}>
+                                Registry mutations via API are blocked in v1. Clicking below will show the lock warning.
+                              </p>
+                              <div className="eval-drawer-row">
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-ghost"
+                                  onClick={() =>
+                                    updateAdminAgent(selectedHarnessItem.item.agent_id, {
+                                      enabled: selectedHarnessItem.item.enabled === false,
+                                    })
+                                  }
+                                >
+                                  {selectedHarnessItem.item.enabled !== false ? "Disable Agent (Locked)" : "Enable Agent (Locked)"}
+                                </button>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={10}
+                                  style={{ width: 76 }}
+                                  value={selectedHarnessItem.item.max_model_calls ?? 1}
+                                  onChange={(e) =>
+                                    updateAdminAgent(selectedHarnessItem.item.agent_id, {
+                                      max_model_calls: Number(e.target.value || 1),
+                                    })
+                                  }
+                                />
+                              </div>
+                              {registryLockMsg && (
+                                <div className="status-msg" style={{ marginTop: 8 }}>
+                                  {registryLockMsg}
+                                </div>
+                              )}
+                            </div>
+                            <div className="eval-drawer-item">
+                              <strong>Allowed Tools ({(selectedHarnessItem.item.allowed_tools || []).length})</strong>
+                              {(selectedHarnessItem.item.allowed_tools || []).length === 0 ? (
+                                <p className="muted" style={{ margin: "6px 0 0" }}>
+                                  None (<code>tools=[]</code> — pure structured extraction/repair).
+                                </p>
+                              ) : (
+                                <div className="chain-pills" style={{ marginTop: 8 }}>
+                                  {selectedHarnessItem.item.allowed_tools.map((toolName) => (
+                                    <span key={toolName} className="pill pill-ok">
+                                      <code>{toolName}</code>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Source Kind</strong>
+                                <span className={`pill ${selectedHarnessItem.item.source_kind === "mcp" ? "pill-ok" : ""}`}>
+                                  {String(selectedHarnessItem.item.source_kind || "native").toUpperCase()}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Timeout Budget</strong>
+                                <span>{selectedHarnessItem.item.timeout_seconds}s</span>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <div className="eval-drawer-row">
+                                <strong>Circuit Breaker</strong>
+                                <span className={`pill ${selectedHarnessItem.item.circuit_breaker_open ? "pill-warn" : "pill-ok"}`}>
+                                  {selectedHarnessItem.item.circuit_breaker_open ? "OPEN" : "CLOSED"}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="eval-drawer-item">
+                              <strong>Input Parameter Schema</strong>
+                              {(() => {
+                                const schema = selectedHarnessItem.item.input_schema || {};
+                                const props = schema.properties || {};
+                                const required = new Set(schema.required || []);
+                                const entries = Object.entries(props);
+                                if (entries.length === 0) {
+                                  return <p className="muted" style={{ margin: "6px 0 0" }}>No parameters required (empty input).</p>;
+                                }
+                                return (
+                                  <div className="chain-list" style={{ marginTop: 8 }}>
+                                    {entries.map(([pName, pMeta]) => (
+                                      <div key={pName} style={{ fontSize: "0.82rem" }}>
+                                        <div>
+                                          <code>{pName}</code>{" "}
+                                          <span className="pill">{pMeta.type || "any"}</span>{" "}
+                                          {required.has(pName) && <span className="pill pill-warn">required</span>}
+                                        </div>
+                                        {pMeta.description && (
+                                          <div className="muted" style={{ marginTop: 2 }}>{pMeta.description}</div>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </aside>
+                  </div>
+                )}
 
                 {expandedEvalSession && (() => {
                   const activeEval = evalResults.find((x) => x.session_id === expandedEvalSession);
@@ -3508,6 +4053,62 @@ export default function App() {
               );
             })()}
           </aside>
+        </div>
+      )}
+
+      {showAuthModal && (
+        <div
+          className="right-drawer-backdrop no-print"
+          style={{ justifyContent: "center", alignItems: "center", padding: 16 }}
+          onClick={() => setShowAuthModal(false)}
+        >
+          <div
+            className="card"
+            style={{ width: "min(440px, 94vw)", margin: "auto", padding: 20 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="card-head">
+              <h3>API Key Required</h3>
+              <button className="btn btn-ghost btn-sm" onClick={() => setShowAuthModal(false)}>✕</button>
+            </div>
+            <p className="muted" style={{ marginTop: 6 }}>
+              {authError || "This backend requires DOCTOR_SCRIBE_API_KEY. Enter your key to authenticate requests."}
+            </p>
+            <form
+              style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                setStoredApiKey(apiKeyInput);
+                setAuthError("");
+                setShowAuthModal(false);
+                loadInitialData();
+              }}
+            >
+              <input
+                type="password"
+                autoFocus
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="Enter DOCTOR_SCRIBE_API_KEY"
+              />
+              <div className="actions-inline" style={{ justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setApiKeyInput("");
+                    setStoredApiKey("");
+                    setShowAuthModal(false);
+                  }}
+                >
+                  Clear
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Save &amp; Retry
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

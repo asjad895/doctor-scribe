@@ -56,3 +56,30 @@ def check_rx_speaker_attribution(
     if role != "doctor":
         return f"Prescription attributed to non-doctor speaker ({speaker_id}:{role}) — verify"
     return None
+
+
+def verify_quote_speaker_turn(
+    source_quote: Optional[str],
+    speaker_id: Optional[str],
+    transcript: List[Dict[str, object]],
+    speaker_roles: Dict[str, str],
+) -> Optional[str]:
+    """Flag if an Rx source_quote only appears in non-doctor turns despite doctor speaker_id."""
+    quote = _normalize(source_quote or "")
+    if not quote or not transcript:
+        return None
+
+    matching_turns = [t for t in transcript if quote in _normalize(str(t.get("text") or ""))]
+    if not matching_turns:
+        return None
+
+    claimed = str(speaker_id or "").strip()
+    for turn in matching_turns:
+        t_spk = str(turn.get("speaker_id") or "").strip()
+        t_role = (speaker_roles.get(t_spk) or str(turn.get("role") or "unknown")).lower()
+        if t_spk == claimed or t_role == "doctor":
+            return None
+
+    first_spk = str(matching_turns[0].get("speaker_id") or "unknown").strip()
+    first_role = (speaker_roles.get(first_spk) or str(matching_turns[0].get("role") or "unknown")).lower()
+    return f"Quote appears under non-doctor speaker turn ({first_spk}:{first_role}) while attributed to {claimed or 'unknown'} — verify"

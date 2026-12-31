@@ -15,7 +15,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, TypedDict
 
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.prebuilt import create_react_agent
+from langchain.agents import create_agent
 
 from backend.harness.evidence import (
     DrugAndRule65Rule,
@@ -96,11 +96,11 @@ def build_default_ledger(catalog: Optional[IndianDrugCatalog] = None) -> Evidenc
 
 
 def build_react_extractor(model: Any, *, tools: Optional[List[Any]] = None):
-    """Build a LangGraph ReAct agent (tools defaults to [] until Phase 2 tools are enabled)."""
-    return create_react_agent(
+    """Build a LangChain ReAct agent (tools defaults to [] until Phase 2 tools are enabled)."""
+    return create_agent(
         model=model,
         tools=list(tools or []),
-        prompt=EXTRACTION_SYSTEM_PROMPT,
+        system_prompt=EXTRACTION_SYSTEM_PROMPT,
     )
 
 

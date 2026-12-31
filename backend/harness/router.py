@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple, TypeVar
 
+from backend.harness.config import HarnessSettings
 from backend.harness.governance.budget import EncounterBudgetTracker
 from backend.harness.tools.registry import CircuitBreaker
 
@@ -45,9 +46,14 @@ class ProviderRouter:
         *,
         budget: Optional[EncounterBudgetTracker] = None,
         idempotency_key: Optional[str] = None,
-        max_retries_per_provider: int = 1,
+        max_retries_per_provider: Optional[int] = None,
     ) -> RouteOutcome:
         idem = idempotency_key or uuid.uuid4().hex
+        retries = (
+            HarnessSettings.from_env().max_retries_per_provider
+            if max_retries_per_provider is None
+            else max_retries_per_provider
+        )
         attempts: List[str] = []
         errors: Dict[str, str] = {}
 
@@ -57,7 +63,7 @@ class ProviderRouter:
                 errors[name] = "circuit_breaker_open"
                 continue
 
-            for _ in range(1 + max(0, max_retries_per_provider)):
+            for _ in range(1 + max(0, retries)):
                 if budget is not None:
                     within, stop_reason = budget.check_limits()
                     if not within:

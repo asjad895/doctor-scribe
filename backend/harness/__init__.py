@@ -1,4 +1,5 @@
 """Public façade for the Doctor Scribe harness layer."""
+from backend.harness.agents import AgentRegistry, AgentSpec, build_default_agent_registry
 from backend.harness.contracts import (
     EvidenceRule,
     LLMExtractor,
@@ -15,6 +16,8 @@ from backend.harness.tools.mcp_adapter import MCPServerConfig, register_mcp_tool
 from backend.harness.tools.registry import CircuitBreaker, ToolExecutionResult, ToolRegistry, ToolSpec
 
 __all__ = [
+    "AgentRegistry",
+    "AgentSpec",
     "BLOCKED_PRIMARY_MODELS",
     "CircuitBreaker",
     "EncounterBudgetPolicy",
@@ -34,5 +37,6 @@ __all__ = [
     "ToolRegistry",
     "ToolSpec",
     "TriageProvider",
+    "build_default_agent_registry",
     "register_mcp_tools",
 ]
