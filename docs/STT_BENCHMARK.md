@@ -1,8 +1,8 @@
 # Doctor Scribe — STT Benchmark & Provider Decision Doc
 
 **Date:** December 30, 2026  
-**Benchmark Script:** [stt_benchmark.py](backend/evals/stt_benchmark.py)  
-**Raw JSON Report:** [stt_benchmark_report.json](backend/evals/results/stt_benchmark_report.json)  
+**Benchmark Script:** [stt_benchmark.py](../backend/evals/stt_benchmark.py)  
+**Raw JSON Report:** [stt_benchmark_report.json](../backend/evals/results/stt_benchmark_report.json)  
 **Audio Synthesis:** Sarvam `bulbul:v3` Indian voices (`priya`, `aditya`, `kavya`, `rahul`) @ 16 kHz mono WAV; simulated clinic fan hum + white noise (`level=0.09`) on the noisy case.
 
 ---

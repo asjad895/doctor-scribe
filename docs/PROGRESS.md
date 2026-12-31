@@ -3,13 +3,13 @@
 ## 2026-12-29
 
 ### Specs & Architecture
-- [AGENTS.md](AGENTS.md) — Lean pilot checklist (<60 lines), 5 non-negotiables, LiteLLM-first + Strategy/Factory, 3-layer failure ratchet, secrets/auth security rules.
+- [AGENTS.md](../AGENTS.md) — Lean pilot checklist (<60 lines), 5 non-negotiables, LiteLLM-first + Strategy/Factory, 3-layer failure ratchet, secrets/auth security rules.
 - [SPEC.md](SPEC.md) — FastAPI endpoints (incl. `/api/patients`, `/api/settings`, `/api/admin/evals`), `EncounterDraft` JSON contract (`speaker_roles` for >2 speakers), fallback chains, memory tiers.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — LangGraph workflow (`SqliteSaver` + `doctor_review` HITL interrupt), dual-path live captions + final diarized STT, background `post_approve_orchestrator`, 5 production patterns audit, §10 Design Decisions/Tradeoffs/Assumptions.
 - [TOOL_REGISTRY_ARCH.md](TOOL_REGISTRY_ARCH.md) — `ToolRegistry`, `MCPToolAdapter`, drug catalog search pipeline, domain rules vs. cached prompts, MCP prompt-injection & progressive disclosure rules.
 - [EVALUATION_ARCH.md](EVALUATION_ARCH.md) — Reusable OOP eval architecture, 10 deterministic + 2 optional LLM-as-Judge metrics, on-demand & daily scheduled (Prefect/DBOS) flow.
 - [STT_BENCHMARK.md](STT_BENCHMARK.md) — Full 6-case multi-language/multi-speaker/noisy STT benchmark, `saaras:v3` vs `saaras:v4 + keyterms` results, provider metadata matrix, bugs caught, and final STT chain decision.
-- [PRD_ Indian OPD Doctor Scribe .md](Research/PRD_%20Indian%20OPD%20Doctor%20Scribe%20.md) — Added §16 Implemented Extras Beyond v1 Draft.
+- [PRD_ Indian OPD Doctor Scribe .md](../Research/PRD_%20Indian%20OPD%20Doctor%20Scribe%20.md) — Added §16 Implemented Extras Beyond v1 Draft.
 
 ### Build (All P0 & P1 Complete)
 - **Harness (`backend/harness/`):** `contracts.py`, `router.py`, `governance/policy.py`, `governance/budget.py`, `governance/rate_limit.py` (default `2 req/min`), `tools/registry.py`, `tools/mcp_adapter.py`, `evidence/ledger.py` (stateless), `observability.py` (`traces.jsonl` + secret/audio redaction).
@@ -81,7 +81,7 @@
   - Added deterministic `backend/tools/evidence_linker.py` (`evidence_map`) + `frontend/src/evidenceSearch.js` so **Patient Info**, **Vitals**, **Provisional Diagnosis**, and **Follow-up** all highlight in the transcript on click.
   - Added lightweight **Scribe Exchange Protocol** endpoints (`POST /api/sep/sessions`, `GET /api/sep/sessions/{session_id}`, `WS /api/sep/sessions/{session_id}/audio` real-time audio chunk streaming + frontend `MediaRecorder` WS streaming with batch fallback) and `validate_fhir_bundle()`.
   - Added **Demo FHIR EHR MCP** (`backend/tools/fhir_ehr_store.py`, `mcp.fhir_ehr.save_bundle` / `mcp.fhir_ehr.list_records` via `MCPToolAdapter`) + **Admin → Harness Tool & MCP Registry** table.
-  - Created production [README.md](README.md) with architecture diagram, quickstart, doc index, and saved E2E video ([assets/demo_e2e.mp4](assets/demo_e2e.mp4)).
+  - Created production [README.md](../README.md) with architecture diagram, quickstart, doc index, and saved E2E video ([assets/demo_e2e.mp4](../assets/demo_e2e.mp4)).
 - **Product Home Visual Media, Video Walkthrough & Motion (`frontend/`):**
   - Staged generated editorial illustrations (`frontend/public/images/opd-consultation.jpg`, `safety-fhir-flow.jpg`) and real E2E demo videos (`frontend/public/videos/demo_e2e.mp4`, `demo_stream_e2e.mp4`).
   - Added the 2-card **Visual Media Showcase**, 2-tab **See Doctor Scribe in Action** `<video>` player (`Full Consult Flow` | `Live Audio Streaming`), updated `#features` cards (OPD Rx & SOAP Note Views, Lab Report OCR LOINC/UCUM, Multi-Step Patient Q&A, ICD-10 & FHIR R4 Export), and subtle CSS animations (`heroFloat`, `waveBarPulse`, `recPulse`, card hover-lift, with `prefers-reduced-motion` support).
