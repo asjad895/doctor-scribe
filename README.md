@@ -28,16 +28,9 @@ Capture code-mixed **English, Hindi, and Hinglish** consultations across 2–4+ 
 
 ## Architecture &amp; Harness Layer
 
-![Doctor Scribe — Reusable Agentic Harness Architecture](assets/agentic_harness_arch.jpg)
+![Doctor Scribe — Reusable Agentic Harness Architecture](docs/assets/agentic_harness_arch.jpg)
 
-```mermaid
-flowchart TD
-    UI["React + Vite UI<br/>(Product Page / WS Stream / HITL Review / SOAP &amp; OPD Rx)"] --> API["FastAPI Thin Routes<br/>(REST + Scribe Exchange Protocol + WS Stream)"]
-    API --> GRAPH["LangGraph StateGraph + AsyncSqliteSaver<br/>(transcribe → triage → extract_intake ∥ extract_plan → merge → validate → 1x repair → doctor_review)"]
-    GRAPH --> HARNESS["Reusable Harness (backend/harness/)<br/>Contracts · ProviderRouter · PolicyEngine · Budget · EvidenceLedger · SpecialtyPacks · MemoryStore · ToolRegistry · MCPToolAdapter"]
-    HARNESS --> PROV["Providers (backend/providers/)<br/>Sarvam Saaras v4 · Gemini Transcribe 1 · LiteLLM / Native Gemini · (Never imports harness)"]
-    HARNESS --> TOOLS["Deterministic Tools (backend/tools/)<br/>IndianDrugCatalog · Rule65Math · QuoteVerify · EvidenceLinker · PatientTools · FHIRExport"]
-```
+*See the interactive [Live Architecture Site](https://asjad895.github.io/doctor-scribe/) for the full whiteboard blueprint and sequence diagram.*
 
 ### Core Capabilities
 
@@ -77,7 +70,7 @@ uvicorn backend.api.main:app --reload --port 8000
 
 ### 2. Frontend (React + Vite)
 ```powershell
-cd doctor_scribe/frontend
+cd frontend
 npm install
 npm run dev   # http://localhost:5173
 ```
@@ -89,7 +82,7 @@ cd doctor_scribe
 python -m pytest -q
 
 # Frontend production build
-cd doctor_scribe/frontend
+cd frontend
 npm run build
 ```
 

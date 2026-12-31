@@ -6,27 +6,7 @@
 
 ## 1. End-to-End LangGraph Workflow (Recoverable + HITL)
 
-Every patient visit runs under a unique `thread_id` (`session_id`). LangGraph checkpoints state after **every node** so timeouts, retries, or refreshes never lose the transcript.
-
-```mermaid
-flowchart TD
-    A["Input: Mic Opus 24kbps / Paste / Demo"] --> B["Node: transcribe<br/>(Sarvam Saaras v4 Batch + keyterms / Gemini Transcribe 1 / AssemblyAI)"]
-    B --> C{"Node: triage<br/>(Optional: Gemini Decision 2)"}
-    C -- "Noise / chatter" --> X["Stop: Insufficient clinical content"]
-    C -- "Clinical / skipped" --> D1["Node: extract_intake (Parallel)<br/>(Patient Info, Roles, Symptoms, Vitals, Allergies, Dx)"]
-    C -- "Clinical / skipped" --> D2["Node: extract_plan (Parallel)<br/>(Rx Items, Advice, Follow-up, Red Flags)"]
-    D1 --> E["Node: merge_draft<br/>(Combine Domains into EncounterDraft)"]
-    D2 --> E
-    E -- "Both fail" --> F2["Preserve transcript + Manual Retry"]
-    E --> G["Node: validate<br/>(Deterministic EvidenceLedger + Speaker Role Gate)"]
-    G -- "Hard finding & repair_count == 0" --> R["Node: repair (1x Targeted Fix)"]
-    R -- "Applied" --> G
-    R -- "Failed (keep original)" --> J
-    G -- "Clean / Advisory only / repair_count >= 1" --> J["Node: doctor_review<br/>(HITL interrupt — edit & verify <=3 clicks)"]
-    J -- "doctor_approved == false" --> K["PolicyEngine: Block Export"]
-    J -- "doctor_approved == true" --> L["Node: export<br/>(Print A4 Rx / WhatsApp / Optional TTS)"]
-    L --> M["Background: post_approve_orchestrator<br/>(Diff edits + update BaseStore, non-blocking)"]
-```
+Every patient visit runs under a unique `thread_id` (`session_id`). LangGraph checkpoints state after **every node** so timeouts, retries, or refreshes never lose the transcript. See the **Reusable Agentic Harness Blueprint** and **Sequence Diagram** above for the full visual flow.
 
 ## 2. Layered Module Architecture (JobPilot Boundary + SOLID)
 

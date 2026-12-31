@@ -32,7 +32,7 @@ flowchart LR
 | **Deterministic Code Rules** | `backend/tools/` + `EvidenceLedger` | `ALL CAPS` generic salt (`FR-08`), `Rule 65(10)(c)` quantity math (`FR-09`), verbatim `source_quote` match, English/Hinglish negation-flip sweep (`nahi`, `mat dena`, `denies`, `no`), >2 speaker doctor-only attribution. |
 | **3-Layer Failure Ratchet** | `AGENTS.md` + `EvidenceLedger` + tests | When `post_approve_orchestrator` catches a `spelling_brand` or `factual_error` edit, add: (1) 1-line prompt rule or CSV alias, (2) deterministic validator, (3) unit test. |
 
-## 5. Adding a New Tool or Hospital MCP Integration (Zero `pipeline.py` Changes)
+## 5. Adding a New Tool or Hospital MCP Integration (Zero `graph.py` Changes)
 - **Native Tool:** Write function in `backend/tools/`, define a Pydantic `params_model`, call `registry.register(ToolSpec(...))`.
 - **External MCP Server (ABDM / HIS / EMR / Pharmacy):** Call `register_mcp_tools(registry, MCPServerConfig(...), caller)` in `backend/harness/tools/mcp_adapter.py`. All MCP tools automatically inherit `PolicyEngine`, Pydantic validation, timeouts, and `CircuitBreaker`.
 - **Phase 1.5 / Phase 2 Interop Extensions:**
