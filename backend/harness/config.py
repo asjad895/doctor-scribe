@@ -17,6 +17,8 @@ class HarnessSettings(BaseModel):
     default_rate_limit_rpm: int = Field(default=2, ge=1)
     api_key_required: bool = False
     langfuse_enabled: bool = False
+    enable_openfda_enrichment: bool = False
+    enable_abdm_enrichment: bool = False
 
     @classmethod
     def from_env(cls) -> "HarnessSettings":
@@ -28,6 +30,8 @@ class HarnessSettings(BaseModel):
                 (os.getenv("LANGFUSE_PUBLIC_KEY") or "").strip()
                 and (os.getenv("LANGFUSE_SECRET_KEY") or "").strip()
             ),
+            enable_openfda_enrichment=os.getenv("ENABLE_OPENFDA_ENRICHMENT", "").strip().lower() in {"1", "true", "yes"},
+            enable_abdm_enrichment=os.getenv("ENABLE_ABDM_ENRICHMENT", "").strip().lower() in {"1", "true", "yes"},
         )
 
     def to_public_dict(self) -> Dict[str, Any]:

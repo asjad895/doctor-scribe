@@ -63,7 +63,8 @@ class SarvamSaarasSTT:
         if not api_key:
             raise RuntimeError(f"Missing API key env var: {self.api_key_env}")
 
-        ext = "wav" if "wav" in mime_type else "webm"
+        clean_mime = (mime_type or "audio/webm").split(";", 1)[0].strip().lower() or "audio/webm"
+        ext = "wav" if "wav" in clean_mime else ("ogg" if "ogg" in clean_mime else "webm")
         fname = f"consult.{ext}"
         headers = {"api-subscription-key": api_key, "Content-Type": "application/json"}
         num_speakers = max(1, min(max_speakers, 4))
@@ -100,18 +101,24 @@ class SarvamSaarasSTT:
             upload_url = up_resp.json()["upload_urls"][fname]["file_url"]
 
             # 3. Upload raw audio bytes (Azure requires x-ms-blob-type; AWS S3 does not)
-            put_headers = {"Content-Type": mime_type}
+            put_headers = {"Content-Type": clean_mime}
             if storage_type.lower().startswith("azure"):
                 put_headers["x-ms-blob-type"] = "BlockBlob"
             put_resp = await client.put(upload_url, headers=put_headers, content=audio_bytes)
-            put_resp.raise_for_status()
+            if getattr(put_resp, "status_code", 200) >= 400:
+                raise RuntimeError(f"Sarvam PUT {put_resp.status_code}: {getattr(put_resp, 'text', '')[:240]}")
+            if not hasattr(put_resp, "status_code"):
+                put_resp.raise_for_status()
 
             # 4. Start processing
             start_resp = await client.post(
                 f"https://api.sarvam.ai/speech-to-text/job/v1/{job_id}/start",
                 headers=headers,
             )
-            start_resp.raise_for_status()
+            if getattr(start_resp, "status_code", 200) >= 400:
+                raise RuntimeError(f"Sarvam /start {start_resp.status_code}: {getattr(start_resp, 'text', '')[:240]}")
+            if not hasattr(start_resp, "status_code"):
+                start_resp.raise_for_status()
 
             # 5. Poll until Completed / PartiallyCompleted / Failed
             status_body: Dict[str, Any] = {}
@@ -199,7 +206,7 @@ class SarvamSaarasSTT:
 
 
 class GeminiTranscribeSTT:
-    """Google Gemini Transcribe 1 via Interactions API (verbatim + speaker diarization)."""
+    """Google Gemini 3.5 Transcribe via Interactions API (verbatim + speaker diarization)."""
 
     name = "gemini_transcribe_1"
     supports_diarization = True
@@ -207,7 +214,7 @@ class GeminiTranscribeSTT:
     def __init__(
         self,
         *,
-        model: str = "gemini-transcribe-1",
+        model: str = "gemini-3.5-transcribe",
         api_key_env: str = "GEMINI_API_KEY",
         timeout_seconds: float = 30.0,
     ) -> None:
@@ -281,7 +288,8 @@ class GeminiTranscribeSTT:
         if not api_key:
             raise RuntimeError(f"Missing API key env var: {self.api_key_env}")
 
-        suffix = ".wav" if "wav" in mime_type else ".webm"
+        clean_mime = (mime_type or "audio/webm").split(";", 1)[0].strip().lower() or "audio/webm"
+        suffix = ".wav" if "wav" in clean_mime else (".ogg" if "ogg" in clean_mime else ".webm")
         tmp_path = ""
         try:
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
@@ -303,7 +311,7 @@ class GeminiTranscribeSTT:
                             {
                                 "type": "audio",
                                 "uri": audio_file.uri,
-                                "mime_type": audio_file.mime_type or mime_type,
+                                "mime_type": audio_file.mime_type or clean_mime,
                             }
                         ],
                         "generation_config": {

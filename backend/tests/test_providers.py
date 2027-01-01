@@ -202,11 +202,13 @@ def test_gemini_transcribe_parsing() -> None:
             }
         ],
     }
-    turns = GeminiTranscribeSTT._parse_response(payload, model="gemini-transcribe-1")
+    turns = GeminiTranscribeSTT._parse_response(payload, model="gemini-3.5-transcribe")
     assert turns[0]["speaker_id"] == "S1"
     assert turns[0]["text"] == "Give Dolo 650"
     assert turns[0]["metadata"]["language_code"] == "en"
     assert turns[0]["metadata"]["interaction_id"] == "v1_test"
+    assert turns[0]["metadata"]["model"] == "gemini-3.5-transcribe"
+    assert GeminiTranscribeSTT().model == "gemini-3.5-transcribe"
 
 
 def test_groq_stt_verbose_json_parsing(monkeypatch) -> None:

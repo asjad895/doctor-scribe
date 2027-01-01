@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import uuid
@@ -53,7 +54,15 @@ from backend.harness.router import ProviderRouter
 from backend.nodes import run_patient_qa_agent, transcribe_audio
 from backend.prompts import LAB_OCR_SYSTEM_PROMPT
 from backend.providers.factory import ProviderFactory
+from backend.streaming import (
+    StreamConfig,
+    WsTicketStore,
+    build_default_realtime_chain,
+    handle_sep_audio_stream,
+    handle_sep_live_stream,
+)
 
+_logger = logging.getLogger("doctor_scribe")
 _router = ProviderRouter()
 _memory_store = SQLiteClinicalMemoryStore()
 
@@ -131,6 +140,7 @@ def _build_app_tool_registry():
     from backend.harness.tools.mcp_adapter import MCPServerConfig, register_mcp_tools
     from backend.harness.tools.registry import ToolRegistry, ToolSpec
     from backend.harness.config import HarnessSettings
+    from backend.tools.clinical_reference import lookup_abdm_terminology, lookup_drug_safety_label
     from backend.tools.fhir_ehr_store import list_demo_ehr_bundles, save_fhir_bundle_to_demo_ehr
     from backend.tools.icd10_lookup import lookup_icd10
     from backend.tools.lab_loinc import normalize_lab_indicator
@@ -164,6 +174,13 @@ def _build_app_tool_registry():
 
     class _EmptyParams(BaseModel):
         pass
+
+    class _DrugSafetyLabelParams(BaseModel):
+        generic_salt: str = Field(..., description="Generic salt name (e.g., 'PARACETAMOL', 'PANTOPRAZOLE', 'AMOXICILLIN').")
+
+    class _AbdmTerminologyParams(BaseModel):
+        term: str = Field(..., description="Clinical term or medicine concept to expand in NRCeS BHTS (SNOMED CT India).")
+        count: int = Field(default=5, ge=1, le=15, description="Maximum matching SNOMED concepts to return.")
 
     class _SemanticParams(BaseModel):
         query: str = Field(..., description="Clinical query string to embed and match.")
@@ -210,6 +227,38 @@ def _build_app_tool_registry():
             params_model=_LabLoincParams,
             handler=_lab_loinc_handler,
             source_kind="native",
+        )
+    )
+
+    async def _fda_label_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        return await asyncio.to_thread(lookup_drug_safety_label, str(params.get("generic_salt") or ""))
+
+    reg.register(
+        ToolSpec(
+            name="lookup_drug_safety_label",
+            description="Query openFDA Drug Label API by generic salt for boxed warnings, contraindications, and interactions.",
+            params_model=_DrugSafetyLabelParams,
+            handler=_fda_label_handler,
+            source_kind="external_api",
+            timeout_seconds=6.0,
+        )
+    )
+
+    async def _abdm_term_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        return await asyncio.to_thread(
+            lookup_abdm_terminology,
+            str(params.get("term") or ""),
+            count=int(params.get("count") or 5),
+        )
+
+    reg.register(
+        ToolSpec(
+            name="lookup_abdm_terminology",
+            description="Query India NRCeS BHTS (ABDM Snowstorm FHIR R4) for standardized SNOMED CT clinical/drug concepts.",
+            params_model=_AbdmTerminologyParams,
+            handler=_abdm_term_handler,
+            source_kind="external_api",
+            timeout_seconds=6.0,
         )
     )
 
@@ -407,6 +456,14 @@ async def transcribe(request: Request, file: UploadFile = File(...), doctor_id: 
         mime_type=file.content_type or "audio/webm",
         extra_keyterms=get_doctor_keyterms(doctor_id),
     )
+    if not result.get("ok") or not (result.get("transcript") or []):
+        _logger.warning(
+            "STT failed or empty (mime=%s, bytes=%d, provider=%s, errors=%s)",
+            file.content_type or "audio/webm",
+            len(audio_bytes),
+            result.get("provider"),
+            result.get("errors"),
+        )
     return {"session_id": f"ses_{uuid.uuid4().hex[:8]}", **result}
 
 
@@ -583,11 +640,16 @@ async def export_fhir(req: WhatsAppExportRequest) -> Dict[str, Any]:
     allowed, reason = _policy.check_export_allowed(req.draft, "fhir")
     if not allowed:
         raise HTTPException(status_code=403, detail=reason)
+    from backend.harness.config import HarnessSettings
     from backend.tools.fhir_export import build_fhir_bundle, validate_fhir_bundle
 
     pid = str(req.draft.get("patient_id") or "PAT-DEMO-001")
     sid = str(req.draft.get("session_id") or "")
-    bundle = build_fhir_bundle(req.draft, patient_id=pid)
+    bundle = build_fhir_bundle(
+        req.draft,
+        patient_id=pid,
+        enrich_with_abdm=HarnessSettings.from_env().enable_abdm_enrichment,
+    )
     validation_errors = validate_fhir_bundle(bundle)
     exec_res = await _tool_registry.execute(
         "mcp.fhir_ehr.save_bundle",
@@ -655,60 +717,61 @@ def sep_get_session(session_id: str) -> Dict[str, Any]:
     return out
 
 
-_MAX_WS_AUDIO_BYTES = 25 * 1024 * 1024
+_STREAM_CONFIG = StreamConfig()
+_WS_TICKET_STORE = WsTicketStore(ttl_seconds=_STREAM_CONFIG.ticket_ttl_seconds)
+
+
+class WsTokenRequest(BaseModel):
+    session_id: str = Field(..., min_length=1, max_length=128)
+
+
+@app.post("/api/sep/ws-token", dependencies=[Depends(_require_api_key)])
+def sep_issue_ws_token(req: WsTokenRequest) -> Dict[str, Any]:
+    """Issue a short-lived, single-use WebSocket ticket scoped to one session_id."""
+    return {
+        "ws_ticket": _WS_TICKET_STORE.issue(req.session_id),
+        "session_id": req.session_id,
+        "expires_in": int(_STREAM_CONFIG.ticket_ttl_seconds),
+    }
 
 
 @app.websocket("/api/sep/sessions/{session_id}/audio")
 async def sep_stream_audio(websocket: WebSocket, session_id: str, doctor_id: str = "DR-DEFAULT") -> None:
-    """Scribe Exchange Protocol: real-time WebSocket audio chunk streaming."""
-    expected = os.getenv("DOCTOR_SCRIBE_API_KEY")
-    if expected:
-        token = websocket.headers.get("x-api-key") or websocket.query_params.get("api_key")
-        auth = websocket.headers.get("authorization") or ""
-        if not token and auth.lower().startswith("bearer "):
-            token = auth[7:].strip()
-        if not token or not hmac.compare_digest(token, expected):
-            await websocket.close(code=1008)
-            return
-    await websocket.accept()
-    chunks: List[bytes] = []
-    total_bytes = 0
-    mime_type = "audio/webm"
-    try:
-        while True:
-            msg = await websocket.receive()
-            if msg.get("bytes") is not None:
-                data = msg["bytes"]
-                if data:
-                    if total_bytes + len(data) > _MAX_WS_AUDIO_BYTES:
-                        await websocket.send_json({"type": "error", "detail": "Audio stream exceeds 25 MB limit."})
-                        await websocket.close(code=1009)
-                        return
-                    chunks.append(data)
-                    total_bytes += len(data)
-                    await websocket.send_json(
-                        {"type": "ack", "session_id": session_id, "chunks": len(chunks), "bytes": total_bytes}
-                    )
-            elif msg.get("text") is not None:
-                payload = json.loads(msg["text"] or "{}")
-                if payload.get("mime_type"):
-                    mime_type = str(payload["mime_type"])
-                if payload.get("type") == "stop":
-                    audio_bytes = b"".join(chunks)
-                    if not audio_bytes:
-                        await websocket.send_json({"type": "error", "detail": "No audio chunks received."})
-                    else:
-                        result = await transcribe_audio(
-                            audio_bytes,
-                            router=_router,
-                            mime_type=mime_type,
-                            extra_keyterms=get_doctor_keyterms(doctor_id),
-                        )
-                        await websocket.send_json({"type": "transcript", "session_id": session_id, **result})
-                    await websocket.close()
-                    return
-    except WebSocketDisconnect:
-        return
+    """Scribe Exchange Protocol: hardened WebSocket audio chunk streaming."""
+
+    async def _transcribe(audio_bytes: bytes, mime_type: str) -> Dict[str, Any]:
+        return await transcribe_audio(
+            audio_bytes,
+            router=_router,
+            mime_type=mime_type,
+            extra_keyterms=get_doctor_keyterms(doctor_id),
+        )
+
+    await handle_sep_audio_stream(
+        websocket,
+        session_id=session_id,
+        expected_api_key=os.getenv("DOCTOR_SCRIBE_API_KEY"),
+        ticket_store=_WS_TICKET_STORE,
+        transcribe_fn=_transcribe,
+        config=_STREAM_CONFIG,
+        logger=_logger,
+        disconnect_exc=WebSocketDisconnect,
+    )
+
+
+@app.websocket("/api/sep/sessions/{session_id}/live")
+async def sep_live_stream_audio(websocket: WebSocket, session_id: str, doctor_id: str = "DR-DEFAULT") -> None:
+    """Scribe Exchange Protocol: live bidirectional PCM16 streaming proxy."""
+    await handle_sep_live_stream(
+        websocket,
+        session_id=session_id,
+        expected_api_key=os.getenv("DOCTOR_SCRIBE_API_KEY"),
+        ticket_store=_WS_TICKET_STORE,
+        adapters=build_default_realtime_chain(extra_keyterms=get_doctor_keyterms(doctor_id)),
+        config=_STREAM_CONFIG,
+        logger=_logger,
+        disconnect_exc=WebSocketDisconnect,
+    )
 
 
 @app.get("/api/patients", dependencies=[Depends(_require_api_key)])

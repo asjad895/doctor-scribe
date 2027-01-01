@@ -1,12 +1,15 @@
 """Deterministic safety validation node + conditional routing to repair or review."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Awaitable, Callable, Dict, List
 
 from backend.background import get_doctor_settings
 from backend.harness.complexity import ComplexityPolicy
+from backend.harness.config import HarnessSettings
 from backend.harness.evidence.ledger import EvidenceLedger
 from backend.harness.specialties import get_specialty_pack
+from backend.tools.clinical_reference import check_rx_openfda_safety
 from backend.tools.evidence_linker import build_evidence_map
 
 _MAX_REPAIR_ATTEMPTS = 1
@@ -74,11 +77,18 @@ def make_validate_node(
                 }
             )
         findings, hard_findings = _classify_findings(raw_findings)
+        openfda_findings: List[Dict[str, Any]] = []
+        if HarnessSettings.from_env().enable_openfda_enrichment:
+            openfda_findings = await asyncio.to_thread(
+                check_rx_openfda_safety, draft.get("rx_items") or []
+            )
+            findings.extend(openfda_findings)
         draft["evidence_map"] = build_evidence_map(draft, transcript)
 
         audit = dict(draft.get("audit") or {})
         audit["warnings_count"] = len(findings)
         audit["hard_findings_count"] = len(hard_findings)
+        audit["openfda_warnings_count"] = len(openfda_findings)
         audit["repair_count"] = int(state.get("repair_count") or 0)
         audit["complexity"] = _COMPLEXITY_POLICY.assess(transcript, draft).to_dict()
         draft["audit"] = audit

@@ -10,10 +10,16 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
+from backend.tools.clinical_reference import lookup_abdm_terminology
 from backend.tools.icd10_lookup import lookup_icd10
 
 
-def build_fhir_bundle(draft: Dict[str, Any], *, patient_id: str = "PAT-UNKNOWN") -> Dict[str, Any]:
+def build_fhir_bundle(
+    draft: Dict[str, Any],
+    *,
+    patient_id: str = "PAT-UNKNOWN",
+    enrich_with_abdm: bool = False,
+) -> Dict[str, Any]:
     """Convert a doctor-approved EncounterDraft dict into a FHIR R4 Bundle."""
     p_info = draft.get("patient_info") or {}
     pat_ref = f"Patient/{patient_id}"
@@ -33,15 +39,29 @@ def build_fhir_bundle(draft: Dict[str, Any], *, patient_id: str = "PAT-UNKNOWN")
 
     for dx in draft.get("provisional_diagnosis") or []:
         code_obj: Dict[str, Any] = {"text": str(dx)}
+        codings: List[Dict[str, Any]] = []
         icd = lookup_icd10(str(dx))
         if icd:
-            code_obj["coding"] = [
+            codings.append(
                 {
                     "system": "http://hl7.org/fhir/sid/icd-10",
                     "code": icd["code"],
                     "display": icd["display"],
                 }
-            ]
+            )
+        if enrich_with_abdm:
+            snomed = lookup_abdm_terminology(str(dx), count=1)
+            if snomed.get("found") and snomed.get("matches"):
+                m = snomed["matches"][0]
+                codings.append(
+                    {
+                        "system": m.get("system") or "http://snomed.info/sct",
+                        "code": m["code"],
+                        "display": m["display"],
+                    }
+                )
+        if codings:
+            code_obj["coding"] = codings
         entries.append(
             {
                 "resource": {
@@ -98,13 +118,25 @@ def build_fhir_bundle(draft: Dict[str, Any], *, patient_id: str = "PAT-UNKNOWN")
         ]
         if item.get("notes"):
             dosage_parts.append(str(item["notes"]))
+        med_cc: Dict[str, Any] = {"text": med_text}
+        if enrich_with_abdm and (generic or drug):
+            snomed_med = lookup_abdm_terminology(generic or drug, count=1)
+            if snomed_med.get("found") and snomed_med.get("matches"):
+                m = snomed_med["matches"][0]
+                med_cc["coding"] = [
+                    {
+                        "system": m.get("system") or "http://snomed.info/sct",
+                        "code": m["code"],
+                        "display": m["display"],
+                    }
+                ]
         med_req: Dict[str, Any] = {
             "resourceType": "MedicationRequest",
             "id": f"med-{uuid.uuid4().hex[:8]}",
             "status": "active",
             "intent": "order",
             "subject": {"reference": pat_ref},
-            "medicationCodeableConcept": {"text": med_text},
+            "medicationCodeableConcept": med_cc,
             "dosageInstruction": [{"text": " · ".join(str(p) for p in dosage_parts)}] if dosage_parts else [],
         }
         if item.get("total_quantity"):

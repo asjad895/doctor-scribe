@@ -126,3 +126,15 @@
   - Standardized all 11 canonical tools in `ToolRegistry` to `verb_noun` `snake_case` (`lookup_indian_drug`, `lookup_icd10_code`, `calculate_rule65_quantity`, `verify_transcript_quote`, `link_transcript_evidence`, `normalize_lab_loinc`, `match_semantic_candidates`, `search_patient_visits`, `get_patient_allergies_and_vitals`, `mcp.fhir_ehr.save_bundle`, `mcp.fhir_ehr.list_records`), removing overlapping duplicates.
   - Added dedicated Pydantic `params_model` schemas with `Field(description=...)`, `ToolSpec.to_public_dict()` (`input_schema`), rich `MCPServerConfig.tool_descriptions`, and `Annotated[..., Field(description=...)]` + structured docstrings on `@tool` functions in `patient_qa.py`.
 - **Verification:** `npm run build` (`vite build`) passed (`844ms`–`1.89s`) and `python -m pytest backend/tests -q` passed **`52/52`**.
+
+## 2027-01-02
+
+### openFDA & NRCeS BHTS (ABDM) Clinical Reference Integration
+- **Pure Reference Client (`backend/tools/clinical_reference.py`):**
+  - Added `lookup_drug_safety_label(generic_salt)` (openFDA `drug/label.json` with INN→USAN mapping e.g. `paracetamol` → `acetaminophen`, `salbutamol` → `albuterol`) and `lookup_abdm_terminology(term)` (India NRCeS BHTS Snowstorm FHIR R4 `ValueSet/$expand`).
+  - Added in-memory `_FDA_CACHE` / `_ABDM_CACHE` and `check_rx_openfda_safety(rx_items)` for advisory boxed warnings & pairwise drug–drug interaction flags (non-blocking, never mutates Rx).
+- **Harness, Q&A & Opt-In Rx/FHIR Wiring:**
+  - Registered `lookup_drug_safety_label` and `lookup_abdm_terminology` in `ToolRegistry` (`external_api`, `6s` timeout, `CircuitBreaker`) and granted both to `patient_qa_agent` in `AgentRegistry` (`backend/nodes/patient_qa.py`).
+  - Added `ENABLE_OPENFDA_ENRICHMENT=false` and `ENABLE_ABDM_ENRICHMENT=false` to `HarnessSettings` (`backend/harness/config.py`) and `.env.example`, wired into `validate_node` (`backend/nodes/validate.py`) and `build_fhir_bundle(..., enrich_with_abdm=...)` (`backend/tools/fhir_export.py`, `backend/api/main.py`).
+- **Docs & Badges:** Replaced `README.md` pytest badge with **Stack** (`FastAPI | LangGraph | React`) and **Domain** (`Indian OPD | FHIR R4 | ABDM`) badges; updated `ARCHITECTURE.md` and `AGENTS.md`.
+- **Verification:** `python -m pytest backend/tests -q` passed **`56/56`**.

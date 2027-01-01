@@ -978,3 +978,120 @@ def test_rx_quote_speaker_turn_mismatch_flagged() -> None:
     assert len(findings) == 1
     assert draft["rx_items"][0]["needs_verify"] is True
     assert "S2:patient" in draft["rx_items"][0]["verify_reason"]
+
+
+def test_clinical_reference_openfda_and_nrces_bhts(monkeypatch) -> None:
+    from unittest.mock import MagicMock
+    from fastapi.testclient import TestClient
+    from backend.api.main import app
+    from backend.harness.agents import build_default_agent_registry
+    from backend.tools import clinical_reference
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict) -> None:
+            self.status_code = status_code
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self) -> dict:
+            return self._payload
+
+    calls = []
+
+    def _fake_get(self, url, params=None, headers=None):
+        calls.append((url, params))
+        if "api.fda.gov" in url:
+            return _FakeResp(
+                200,
+                {
+                    "results": [
+                        {
+                            "boxed_warning": ["Hepatotoxicity risk if >4g/day."],
+                            "contraindications": ["Severe hepatic impairment."],
+                            "drug_interactions": ["Warfarin."],
+                            "openfda": {"generic_name": ["ACETAMINOPHEN"]},
+                        }
+                    ]
+                },
+            )
+        return _FakeResp(
+            200,
+            {
+                "expansion": {
+                    "contains": [
+                        {"code": "387517004", "display": "Paracetamol", "system": "http://snomed.info/sct"}
+                    ]
+                }
+            },
+        )
+
+    monkeypatch.setattr(clinical_reference.httpx.Client, "get", _fake_get)
+
+    fda = clinical_reference.lookup_drug_safety_label("PARACETAMOL 650 MG")
+    assert fda["found"] is True
+    assert fda["query"] == "acetaminophen"
+    assert "Hepatotoxicity" in fda["boxed_warning"]
+
+    abdm = clinical_reference.lookup_abdm_terminology("Paracetamol")
+    assert abdm["found"] is True
+    assert abdm["matches"][0]["code"] == "387517004"
+
+    reg = build_default_agent_registry()
+    assert reg.can_use_tool("patient_qa_agent", "lookup_drug_safety_label") is True
+    assert reg.can_use_tool("patient_qa_agent", "lookup_abdm_terminology") is True
+    assert reg.can_use_tool("react_intake_agent", "lookup_drug_safety_label") is False
+
+    ov = TestClient(app).get("/api/admin/overview").json()
+    tool_names = [t["name"] for t in ov["tool_registry"]]
+    assert "lookup_drug_safety_label" in tool_names
+    assert "lookup_abdm_terminology" in tool_names
+
+
+def test_openfda_rx_enrichment_and_fhir_abdm_codings(monkeypatch) -> None:
+    from backend.tools import clinical_reference
+    from backend.tools.fhir_export import build_fhir_bundle
+
+    clinical_reference._FDA_CACHE.clear()
+    clinical_reference._ABDM_CACHE.clear()
+
+    def _fake_fda(salt: str, *, timeout: float = 3.5, use_cache: bool = True):
+        if "warfarin" in salt.lower():
+            return {
+                "found": True,
+                "boxed_warning": "Major or fatal bleeding risk.",
+                "drug_interactions": "Increased INR with acetaminophen and NSAIDs.",
+            }
+        return {"found": True, "boxed_warning": None, "drug_interactions": None}
+
+    def _fake_abdm(term: str, *, count: int = 1, timeout: float = 5.0, use_cache: bool = True):
+        return {
+            "found": True,
+            "matches": [{"code": "387517004", "display": term, "system": "http://snomed.info/sct"}],
+        }
+
+    monkeypatch.setattr(clinical_reference, "lookup_drug_safety_label", _fake_fda)
+    monkeypatch.setattr("backend.tools.fhir_export.lookup_abdm_terminology", _fake_abdm)
+
+    rx_items = [
+        {"drug_name": "Warf 5", "generic_name": "WARFARIN 5 MG"},
+        {"drug_name": "Dolo 650", "generic_name": "PARACETAMOL 650 MG"},
+    ]
+    findings = clinical_reference.check_rx_openfda_safety(rx_items)
+    assert any(f["rule"] == "openfda_safety_label" for f in findings)
+    assert any(f["rule"] == "openfda_interaction" for f in findings)
+    assert rx_items[0]["needs_verify"] is True
+    assert "ACETAMINOPHEN" in rx_items[0]["verify_reason"]
+    assert "Major or fatal bleeding" in rx_items[0]["safety_note"]
+
+    bundle = build_fhir_bundle(
+        {"provisional_diagnosis": ["Viral fever"], "rx_items": rx_items, "allergies": []},
+        patient_id="PAT-ABDM-1",
+        enrich_with_abdm=True,
+    )
+    cond = next(e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Condition")
+    assert any(c["system"] == "http://snomed.info/sct" for c in cond["code"]["coding"])
+    med = next(e["resource"] for e in bundle["entry"] if e["resource"]["resourceType"] == "MedicationRequest")
+    assert med["medicationCodeableConcept"]["coding"][0]["code"] == "387517004"

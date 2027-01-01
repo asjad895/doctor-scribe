@@ -27,6 +27,8 @@ from backend.harness.governance.budget import EncounterBudgetTracker
 from backend.harness.router import ProviderRouter
 from backend.prompts import PATIENT_QA_SYSTEM_PROMPT, build_patient_qa_user_message
 from backend.providers.factory import ProviderFactory
+from backend.tools.clinical_reference import lookup_abdm_terminology as _ref_abdm_lookup
+from backend.tools.clinical_reference import lookup_drug_safety_label as _ref_fda_lookup
 from backend.tools.drug_lookup import IndianDrugCatalog
 from backend.tools.icd10_lookup import lookup_icd10
 from backend.tools.patient_tools import extract_vitals_and_allergies, search_visits_records
@@ -267,7 +269,48 @@ def build_patient_qa_tools(
         except Exception as exc:
             return json.dumps({"error": f"lookup_icd10_code failed: {exc}"})
 
-    return [search_patient_visits, get_patient_allergies_and_vitals, lookup_indian_drug, lookup_icd10_code]
+    @tool
+    def lookup_drug_safety_label(
+        generic_salt: Annotated[
+            str,
+            Field(description="Generic salt name (e.g. 'PARACETAMOL', 'PANTOPRAZOLE', 'AMOXICILLIN'). Resolve Indian brands first via lookup_indian_drug."),
+        ],
+    ) -> str:
+        """Look up openFDA drug label safety warnings, contraindications, and drug interactions by generic salt.
+
+        Use for research, treatment safety, or interaction questions after resolving the generic salt.
+        Returns JSON with `boxed_warning`, `contraindications`, `drug_interactions`, and `warnings`.
+        """
+        try:
+            return json.dumps(_ref_fda_lookup(generic_salt), ensure_ascii=False)
+        except Exception as exc:
+            return json.dumps({"error": f"lookup_drug_safety_label failed: {exc}"})
+
+    @tool
+    def lookup_abdm_terminology(
+        term: Annotated[
+            str,
+            Field(description="Clinical condition, symptom, or generic drug term to look up in India's NRCeS BHTS (ABDM SNOMED CT)."),
+        ],
+    ) -> str:
+        """Look up standardized SNOMED CT clinical or drug concepts via India's NRCeS BHTS FHIR terminology service.
+
+        Use when the doctor asks for ABDM/SNOMED CT standard terminology or Indian EHR coding.
+        Returns JSON with `matches` containing `code`, `display`, and `system`.
+        """
+        try:
+            return json.dumps(_ref_abdm_lookup(term), ensure_ascii=False)
+        except Exception as exc:
+            return json.dumps({"error": f"lookup_abdm_terminology failed: {exc}"})
+
+    return [
+        search_patient_visits,
+        get_patient_allergies_and_vitals,
+        lookup_indian_drug,
+        lookup_icd10_code,
+        lookup_drug_safety_label,
+        lookup_abdm_terminology,
+    ]
 
 
 async def run_patient_qa_agent(

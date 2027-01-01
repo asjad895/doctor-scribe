@@ -142,6 +142,8 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
                 "get_patient_allergies_and_vitals",
                 "lookup_indian_drug",
                 "lookup_icd10_code",
+                "lookup_drug_safety_label",
+                "lookup_abdm_terminology",
             ),
             model_chain="llm_chain",
             max_model_calls=cfg.patient_qa_max_model_calls,

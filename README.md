@@ -8,7 +8,8 @@ Captures code-mixed **Hinglish, Hindi, and English** consultations across **2–
 
 [![Live App](https://img.shields.io/badge/Live_App-Netlify-0f766e?style=flat-square)](https://doctor-scribe.netlify.app)
 [![Architecture](https://img.shields.io/badge/Architecture-GitHub_Pages-0b3eb5?style=flat-square)](https://asjad895.github.io/doctor-scribe/)
-[![Tests](https://img.shields.io/badge/pytest-52_passing-15803d?style=flat-square)](#quickstart)
+[![Stack](https://img.shields.io/badge/Stack-FastAPI_%7C_LangGraph_%7C_React-0f766e?style=flat-square)](#architecture)
+[![Domain](https://img.shields.io/badge/Domain-Indian_OPD_%7C_FHIR_R4_%7C_ABDM-1d4ed8?style=flat-square)](#core-capabilities)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
 </div>
@@ -40,7 +41,7 @@ One fixed, reusable clinical harness — plug in any hospital, specialty pack, L
 | **Parallel Extraction & Repair** | LangGraph runs intake and treatment-plan extraction in parallel using prefix-cached system prompts and dynamic `<doctor_preferences>`. Hard validation errors trigger at most **1 targeted repair pass**. |
 | **Deterministic Safety Gate** | Always runs regardless of fallback LLM: ALL CAPS generic salts (`indian_medicine_data.csv`), Rule 65 quantities (including fractions & units), verbatim `source_quote`, English/Hinglish/Devanagari negation, speaker attribution, duplicate-salt & allergy cross-reactivity (`DrugConflictSafetyRule`), and Non-SaMD diagnosis guard. |
 | **Doctor Review & Export** | Split-pane **OPD Rx \| SOAP Note** view with click-to-highlight transcript evidence. Exports (PDF via `pymupdf`, FHIR R4 Bundle, WhatsApp summary, EHR MCP) return `403` until `doctor_approved == true`. |
-| **Multi-Intent Clinical Q&A** | Bounded ReAct assistant across patient history, drug catalog, allergies/vitals, and ICD-10 lookups with persisted chat history and foldable reasoning traces. |
+| **Multi-Intent Clinical Q&A** | Bounded ReAct assistant across patient history, drug catalog, allergies/vitals, ICD-10, **openFDA** drug labels, and **NRCeS BHTS (ABDM SNOMED CT)** with persisted chat history and foldable reasoning traces. |
 | **Async Evaluations** | Background eval runner scoring **10 deterministic safety/ops metrics + 2 LLM-as-Judge metrics**, with an Admin KPI dashboard and per-session breakdown drawer. |
 | **Specialty Packs & Memory** | Pluggable `General Practice`, `Pediatrics`, `Cardiology`, and `OB/GYN` packs with per-doctor letterhead, formulary, and edit-diff feedback. |
 
