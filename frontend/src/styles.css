@@ -110,13 +110,77 @@
   color: var(--text);
   border-color: var(--border);
 }
-[data-theme="dark"] .rx-paper-preview,
-[data-theme="dark"] .letterhead-box {
+[data-theme="dark"] .rx-paper-preview {
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --bg: #f8fafc;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: #cbd5e1;
+  --primary: #0f766e;
+  --primary-hover: #0d5e58;
+  --primary-soft: #f0fdfa;
+  --primary-border: #99f6e4;
+  --ok: #15803d;
+  --ok-soft: #f0fdf4;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
   background: #ffffff;
   color: #0f172a;
+  color-scheme: light;
+}
+[data-theme="dark"] .rx-paper-preview .letterhead-box {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+[data-theme="dark"] .rx-paper-preview .allergy-banner {
+  background: #fef3c7;
+  color: #78350f;
+  border-color: #f59e0b;
+  border-left-color: #d97706;
+}
+[data-theme="dark"] .rx-paper-preview .info-chip,
+[data-theme="dark"] .rx-paper-preview .vital-tile,
+[data-theme="dark"] .rx-paper-preview .meta-row,
+[data-theme="dark"] .rx-paper-preview .rx-table th {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+[data-theme="dark"] .rx-paper-preview .rx-table th {
+  background: #f0fdfa;
+  color: #115e59;
+  border-bottom-color: #0f766e;
+}
+[data-theme="dark"] .rx-paper-preview .rx-table td {
+  color: #0f172a;
+  border-bottom-color: #e2e8f0;
+}
+[data-theme="dark"] .rx-paper-preview .red-flags-row {
+  background: #fef2f2;
+  color: #991b1b;
+  border-left-color: #dc2626;
 }
 [data-theme="dark"] .rx-paper-preview .muted {
   color: #52637a;
+}
+[data-theme="dark"] .rx-paper-preview .spec-rule-banner {
+  background: #f0fdfa;
+  border-color: #99f6e4;
+  color: #134e4a;
+}
+[data-theme="dark"] .rx-paper-preview .pill {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+[data-theme="dark"] .rx-paper-preview .pill-ok {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
 }
 [data-theme="dark"] .hero-mock-card {
   background: #131c31;
@@ -1599,7 +1663,51 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--primary);
   color: var(--primary-hover);
 }
-.rx-paper-preview { background: #fff; }
+.rx-paper-preview {
+  background: #fff;
+  color: #0f172a;
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+}
+.rx-sheet-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #475569;
+  padding: 6px 0 8px;
+  border-bottom: 1.5px solid #0f766e;
+  font-variant-numeric: tabular-nums;
+}
+.rx-sheet-heading {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f766e;
+  margin-top: 4px;
+  letter-spacing: 0.01em;
+}
+.rx-sheet-sig {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #cbd5e1;
+  text-align: right;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.rx-sheet-footer {
+  font-size: 0.68rem;
+  color: #64748b;
+  text-align: center;
+  margin-top: 2px;
+}
+.rx-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .settings-single-card { max-width: min(1040px, 100%); }
 
 .carousel-head {

@@ -193,86 +193,180 @@ export default function SettingsStudio({
 
       {/* SPECIALTY & TEMPLATES */}
       {settingsSubTab === "templates" && (
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>Specialty Pack &amp; Editable Consultation Template</CardTitle>
-              <CardDescription>Toggle which sections appear on your drafts and inspect the active safety rule.</CardDescription>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => setShowTemplateModal(true)}>
-              <Eye className="h-3.5 w-3.5" />
-              Preview Template
-            </Button>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
-                Active Specialty Pack
-                <select
-                  value={activeSpecKey}
-                  onChange={(e) => setSettings({ ...settings, specialty: e.target.value })}
-                >
-                  {Object.entries(SPECIALTY_META).map(([key, meta]) => (
-                    <option key={key} value={key}>{meta.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
-                Consultation Template
-                <select
-                  value={activeTplKey}
-                  onChange={(e) => setSettings({ ...settings, consult_template: e.target.value })}
-                >
-                  {Object.entries(CONSULT_TEMPLATES).map(([key, meta]) => (
-                    <option key={key} value={key}>{meta.label}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="rounded-xl border border-[var(--primary-border)] bg-[var(--primary-soft)] p-3 text-xs text-[var(--text)]">
-              <strong className="text-[var(--primary)]">Active Guardrail ({spec.label}):</strong> {spec.rule}
-            </div>
-
-            <p className="m-0 text-xs text-[var(--muted)]">{tpl.summary}</p>
-
-            <div>
-              <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                Visible Template Sections (Click to Toggle)
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Specialty Pack &amp; Editable Template</CardTitle>
+                <CardDescription>Toggle which sections appear on drafts and exported A4 PDFs.</CardDescription>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {TEMPLATE_SECTION_TOGGLES.map(([key, label]) => {
-                  const on = Boolean(secState[key]);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => toggleSec(key)}
-                      className={cn(
-                        "rounded-full border px-3 py-1.5 text-xs font-semibold transition-[border-color,background-color,color] cursor-pointer",
-                        on
-                          ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
-                          : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--muted)] hover:border-[var(--primary-border)]"
-                      )}
-                    >
-                      {on ? "✓ " : "+ "}
-                      {label}
-                    </button>
-                  );
-                })}
+              <Button variant="outline" size="sm" onClick={() => setShowTemplateModal(true)}>
+                <Eye className="h-3.5 w-3.5" />
+                Full Drawer
+              </Button>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
+                  Active Specialty Pack
+                  <select
+                    value={activeSpecKey}
+                    onChange={(e) => setSettings({ ...settings, specialty: e.target.value })}
+                  >
+                    {Object.entries(SPECIALTY_META).map(([key, meta]) => (
+                      <option key={key} value={key}>{meta.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
+                  Consultation Template
+                  <select
+                    value={activeTplKey}
+                    onChange={(e) => setSettings({ ...settings, consult_template: e.target.value })}
+                  >
+                    {Object.entries(CONSULT_TEMPLATES).map(([key, meta]) => (
+                      <option key={key} value={key}>{meta.label}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
-            </div>
 
-            <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
-              Default Template Advice / Footer Note
-              <Input
-                value={settings.template_footer || ""}
-                onChange={(e) => setSettings({ ...settings, template_footer: e.target.value })}
-                placeholder="e.g. Drink plenty of warm fluids. Review if fever persists > 3 days."
-              />
-            </label>
-          </CardContent>
-        </Card>
+              <div className="rounded-xl border border-[var(--primary-border)] bg-[var(--primary-soft)] p-3 text-xs text-[var(--text)]">
+                <strong className="text-[var(--primary)]">Active Guardrail ({spec.label}):</strong> {spec.rule}
+              </div>
+
+              <p className="m-0 text-xs text-[var(--muted)]">{tpl.summary}</p>
+
+              <div>
+                <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                  Visible Template Sections (Synced to PDF Export)
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {TEMPLATE_SECTION_TOGGLES.map(([key, label]) => {
+                    const on = Boolean(secState[key]);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleSec(key)}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-semibold transition-[border-color,background-color,color] cursor-pointer",
+                          on
+                            ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
+                            : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--muted)] hover:border-[var(--primary-border)]"
+                        )}
+                      >
+                        {on ? "✓ " : "+ "}
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!secState.allergy && (
+                  <p className="mt-2 mb-0 text-[11px] font-medium text-[var(--warning)]">
+                    Safety note: active (non-negated) allergies always appear on exported PDFs.
+                  </p>
+                )}
+              </div>
+
+              <label className="flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
+                Default Template Advice / Footer Note
+                <Input
+                  value={settings.template_footer || ""}
+                  onChange={(e) => setSettings({ ...settings, template_footer: e.target.value })}
+                  placeholder="e.g. Drink plenty of warm fluids. Review if fever persists > 3 days."
+                />
+              </label>
+            </CardContent>
+          </Card>
+
+          <Card className="rx-paper-preview">
+            <CardHeader>
+              <div>
+                <CardTitle>Live A4 Rx Preview</CardTitle>
+                <CardDescription>Matches your exported PDF layout &amp; section toggles.</CardDescription>
+              </div>
+              <Badge variant="success">{tpl.label}</Badge>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2.5">
+              <div className="letterhead-box" style={{ border: "none", paddingBottom: 4 }}>
+                <div className="lh-name">{settings.doctor_name || "Dr. Rajesh Sharma"}</div>
+                <div className="lh-meta">
+                  {[settings.qualifications, settings.reg_no].filter(Boolean).join(" · ") || "MBBS, MD · MCI-24680"}
+                </div>
+                <div className="lh-clinic">{settings.clinic || "City OPD Clinic, Mumbai"}</div>
+              </div>
+              <div className="rx-sheet-meta">
+                <span>Date: {new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                <span>Visit: ses_preview</span>
+                <span>ID: PAT-DEMO-001</span>
+              </div>
+
+              <div className="patient-strip">
+                <div className="info-chip"><span>Patient</span><strong>Aarav</strong></div>
+                <div className="info-chip"><span>Age</span><strong>{activeTplKey === "pediatric" ? "6 yr" : "34 yr"}</strong></div>
+                {secState.weight && <div className="info-chip"><span>Weight</span><strong className="tabular-nums">20 kg</strong></div>}
+              </div>
+
+              {secState.allergy && (
+                <div className="allergy-banner">Allergies: Penicillin (none reported)</div>
+              )}
+
+              {secState.vitals && (
+                <div className="clinical-grid">
+                  <div className="vital-tile"><div className="vital-label">BP</div><div className="vital-value tabular-nums">{activeSpecKey === "cardiology" ? "138/86" : "120/80"}</div></div>
+                  <div className="vital-tile"><div className="vital-label">Pulse</div><div className="vital-value tabular-nums">78 bpm</div></div>
+                  <div className="vital-tile"><div className="vital-label">Temp</div><div className="vital-value tabular-nums">100.4 F</div></div>
+                  <div className="vital-tile"><div className="vital-label">SpO2</div><div className="vital-value tabular-nums">98%</div></div>
+                </div>
+              )}
+
+              <div className="rx-sheet-heading">&#8478; Prescription (Generic-First · Rule 65)</div>
+              <table className="rx-table">
+                <thead>
+                  <tr>
+                    <th>Generic Salt / Brand</th>
+                    <th>Freq</th>
+                    {secState.notes && <th>Notes</th>}
+                    <th className="rx-num">Qty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong className="generic-name" style={{ display: "block" }}>PARACETAMOL</strong>
+                      <span className="muted" style={{ fontSize: "0.74rem" }}>{activeTplKey === "pediatric" ? "Crocin 500" : "Dolo 650"}</span>
+                    </td>
+                    <td className="tabular-nums">{settings.freq_format || "1-0-1"} · 3d</td>
+                    {secState.notes && <td className="muted">{activeTplKey === "pediatric" ? "half tab if fever" : "after food"}</td>}
+                    <td className="rx-num"><strong>{activeTplKey === "pediatric" ? "3 tabs" : "6 tabs"}</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {secState.advice ? (
+                <div className="meta-row text-xs">
+                  <div><strong>Advice:</strong> {settings.template_footer || tpl.sample.advice}</div>
+                </div>
+              ) : settings.template_footer ? (
+                <div className="text-xs text-[var(--muted)]">{settings.template_footer}</div>
+              ) : null}
+
+              {secState.red_flags && (
+                <div className="red-flags-row text-xs">
+                  <strong>Red Flags:</strong> Agar saans tez chale toh turant aana.
+                </div>
+              )}
+
+              <div className="rx-sheet-sig">
+                Signed Off Electronically: {settings.doctor_name || "Dr. Rajesh Sharma"} ({settings.reg_no || "MCI-24680"})
+              </div>
+              <div className="rx-sheet-footer">
+                Doctor Scribe · {spec.label} · {tpl.label} Template
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* DOSING, FORMULARY & MEMORY */}

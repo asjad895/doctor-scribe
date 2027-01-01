@@ -569,6 +569,30 @@ def test_pdf_export_endpoint_and_builder() -> None:
     pdf_bytes = build_prescription_pdf(draft, {"doctor_name": "Dr. Sharma"})
     assert pdf_bytes.startswith(b"%PDF-")
 
+    # Verify template_sections + template_footer + active allergy safety guard
+    import pymupdf
+
+    active_draft = {**draft, "allergies": [{"substance": "Penicillin", "negated": False}], "red_flags": ["Chest pain"]}
+    custom_pdf = build_prescription_pdf(
+        active_draft,
+        {
+            "doctor_name": "Dr. Sharma",
+            "consult_template": "pediatric",
+            "template_sections": {
+                "allergy": False,  # must still print because Penicillin is ACTIVE
+                "vitals": False,
+                "notes": False,
+                "red_flags": False,
+            },
+            "template_footer": "Review if fever persists > 48h",
+        },
+    )
+    pdf_text = "\n".join(p.get_text() for p in pymupdf.open(stream=custom_pdf, filetype="pdf"))
+    assert "Penicillin (ACTIVE)" in pdf_text
+    assert "Review if fever persists > 48h" in pdf_text
+    assert "Chest pain" not in pdf_text
+    assert "half tablet, sirf bukhar hone par" not in pdf_text
+
     client = TestClient(app)
     blocked = client.post("/api/export/pdf", json={"draft": {"doctor_approved": False}})
     assert blocked.status_code == 403

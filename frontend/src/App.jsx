@@ -3129,6 +3129,18 @@ export default function App() {
               };
               return (
                 <div className="rx-paper-preview" style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div className="letterhead-box" style={{ border: "none", paddingBottom: 4 }}>
+                    <div className="lh-name">{settings.doctor_name || "Dr. Rajesh Sharma"}</div>
+                    <div className="lh-meta">
+                      {[settings.qualifications, settings.reg_no].filter(Boolean).join(" · ") || "MBBS, MD · MCI-24680"}
+                    </div>
+                    <div className="lh-clinic">{settings.clinic || "City OPD Clinic, Mumbai"}</div>
+                  </div>
+                  <div className="rx-sheet-meta">
+                    <span>Date: {new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                    <span>Visit: ses_preview</span>
+                    <span>ID: PAT-DEMO-001</span>
+                  </div>
                   <div className="actions-inline">
                     <span className="pill">{tpl.label}</span>
                     <span className="pill pill-ok">{spec.label}</span>
@@ -3137,39 +3149,40 @@ export default function App() {
                     <strong>Active Guardrail:</strong> {spec.rule}
                   </div>
                   {secState.allergy && (
-                    <div className="allergy-banner">Allergies: drug (none reported)</div>
+                    <div className="allergy-banner">Allergies: Penicillin (none reported)</div>
                   )}
                   <div className="patient-strip">
                     <div className="info-chip"><span>Patient</span><strong>Aarav</strong></div>
                     <div className="info-chip"><span>Age</span><strong>{activeTplKey === "pediatric" ? "6 yr" : "34 yr"}</strong></div>
-                    {secState.weight && <div className="info-chip"><span>Weight</span><strong>20 kg</strong></div>}
+                    {secState.weight && <div className="info-chip"><span>Weight</span><strong className="tabular-nums">20 kg</strong></div>}
                   </div>
                   {secState.vitals && (
                     <div className="clinical-grid">
-                      <div className="vital-tile"><div className="vital-label">BP</div><div className="vital-value">{activeSpecKey === "cardiology" ? "138/86" : "120/80"}</div></div>
-                      <div className="vital-tile"><div className="vital-label">Pulse</div><div className="vital-value">78 bpm</div></div>
-                      <div className="vital-tile"><div className="vital-label">Temp</div><div className="vital-value">100.4 F</div></div>
-                      <div className="vital-tile"><div className="vital-label">SpO2</div><div className="vital-value">98%</div></div>
+                      <div className="vital-tile"><div className="vital-label">BP</div><div className="vital-value tabular-nums">{activeSpecKey === "cardiology" ? "138/86" : "120/80"}</div></div>
+                      <div className="vital-tile"><div className="vital-label">Pulse</div><div className="vital-value tabular-nums">78 bpm</div></div>
+                      <div className="vital-tile"><div className="vital-label">Temp</div><div className="vital-value tabular-nums">100.4 F</div></div>
+                      <div className="vital-tile"><div className="vital-label">SpO2</div><div className="vital-value tabular-nums">98%</div></div>
                     </div>
                   )}
+                  <div className="rx-sheet-heading">&#8478; Prescription (Generic-First · Rule 65)</div>
                   <table className="rx-table">
                     <thead>
                       <tr>
-                        <th>Medicine / GENERIC</th>
+                        <th>Generic Salt / Brand</th>
                         <th>Freq</th>
                         {secState.notes && <th>Notes</th>}
-                        <th>Qty</th>
+                        <th className="rx-num">Qty</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr>
                         <td>
-                          <strong>{activeTplKey === "pediatric" ? "Crocin 500" : "Dolo 650"}</strong>
-                          <div className="generic-name">PARACETAMOL</div>
+                          <strong className="generic-name" style={{ display: "block" }}>PARACETAMOL</strong>
+                          <span className="muted" style={{ fontSize: "0.74rem" }}>{activeTplKey === "pediatric" ? "Crocin 500" : "Dolo 650"}</span>
                         </td>
-                        <td>{settings.freq_format || "1-0-1"} · 3d</td>
+                        <td className="tabular-nums">{settings.freq_format || "1-0-1"} · 3d</td>
                         {secState.notes && <td className="muted">{activeTplKey === "pediatric" ? "half tablet, sirf bukhar hone par" : "after food"}</td>}
-                        <td>{activeTplKey === "pediatric" ? "3 tablets" : "6 tablets"}</td>
+                        <td className="rx-num"><strong>{activeTplKey === "pediatric" ? "3 tablets" : "6 tablets"}</strong></td>
                       </tr>
                     </tbody>
                   </table>
@@ -3183,6 +3196,12 @@ export default function App() {
                       <strong>Red Flags:</strong> Agar saans tez chale toh turant aana.
                     </div>
                   )}
+                  <div className="rx-sheet-sig">
+                    Signed Off Electronically: {settings.doctor_name || "Dr. Rajesh Sharma"} ({settings.reg_no || "MCI-24680"})
+                  </div>
+                  <div className="rx-sheet-footer">
+                    Doctor Scribe · {spec.label} · {tpl.label} Template
+                  </div>
                 </div>
               );
             })()}
