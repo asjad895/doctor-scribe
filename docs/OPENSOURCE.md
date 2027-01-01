@@ -56,8 +56,8 @@ Reference catalog of open-source medical scribes, voice-to-FHIR pipelines, and N
 | Generic-first Rule 65 Rx + PDF | ✅ `indian_medicine_data.csv` + `pdf_export.py` (synced w/ templates) | — | Doctor Scribe is ahead here |
 | FHIR R4 + ABDM SNOMED CT | ✅ `fhir_export.py` + optional NRCeS BHTS (`clinical_reference.py`) | `vaidya-niti`, NHA EoI | Add container/Dockerfile for MeitY deployment readiness |
 | Dual Doctor SOAP + Patient View | ✅ SOAP Note cards + WhatsApp summary | `MediAssist`, `medlingo` | Upgrade patient summary to **Grade-6 reading level** + regional languages (Hindi/Tamil/etc.) |
-| Colloquial Slang → ICD-10 | 🟡 Basic `lookup_icd10_code` + semantic matching | `vaidya-niti` (`/v1/medical-slang-annotate`) | **High ROI:** Dedicated Indian colloquial-to-ICD-10 table/mapping |
-| AYUSH + Allopathic Interaction Check | ❌ Not yet | `vaidya-niti` (`/v1/ayush-interaction-check`) | **High ROI:** Advisory safety rule for common herbs (e.g. Ashwagandha, Giloy, Turmeric, Triphala) |
+| Colloquial Slang → ICD-10 | ✅ `annotate_medical_slang` (65+ patterns, 7 Indian langs) | `vaidya-niti` (`/v1/medical-slang-annotate`) | Done (`clinical_reference.py` + `ToolRegistry`) |
+| AYUSH + Allopathic Interaction Check | ✅ `check_ayush_interactions` (21 entries, 4 systems, flag-gated) | `vaidya-niti` (`/v1/ayush-interaction-check`) | Done (`ENABLE_AYUSH_CHECKS`) |
 | Local / Self-Hosted LLM Option | 🟡 LiteLLM chain (cloud-first) | `MediAssist` (Ollama / Llama 3) | Optional local Ollama provider entry for zero-egress clinics |
 | Audit Trail & Evals | ✅ PEP + SQLite audit + 12-metric evaluator + AI Judge | NHA EoI | Doctor Scribe is ahead here |
 
@@ -78,3 +78,32 @@ All patient-facing capabilities live together under the **Follow-Up Enhancements
 ### Later / Optional Infrastructure
 - **Bhashini STT Adapter & Ollama Local LLM** *(from `vaidya-niti` + `MediAssist`)* — sovereign / offline-clinic deployments.
 - **Pre-Adjudication Claim / STG Readiness Check** *(from `vaidya-niti`)* — hospital billing phase.
+
+---
+
+## 6. Global Open-Source Scribes, Local-First Pipelines & Eval Benchmarks (2027)
+
+### Actively Maintained Full-Stack Open-Source Scribes
+- **Phlox (`bloodworks-io/phlox` / `jfgonsalves/scribe`)** — *118 stars, v2.6.0*. React (Chakra UI) + FastAPI + Tauri desktop wrapper, SQLCipher + `sqlite-vec`. Bundled `llama.cpp` (LLM) and `parakeet.cpp` (STT) or any OpenAI-compatible / Ollama / Whisper endpoint; multilingual streaming utterance capture with speaker labels, line-by-line grounding checks, task extraction, and VLM document/form processing.
+- **OpenScribe (`sammargolis/OpenScribe` / `Open-scribe/OpenScribe`)** — *MIT*, web + Electron desktop with pre-built installers (`.dmg`, `.exe`, `.AppImage`/`.deb`), first-run local Whisper wizard, and mixed cloud/local or full local-only mode.
+- **scribeHC (`trevorpfiz/scribeHC`)** — *MIT*, Expo (React Native) mobile recorder + Next.js dashboard (Novel editor) + FastAPI backend (OpenAI, Drizzle ORM, Clerk, SST Ion).
+- **ktbhealth / product (`ktbhealth/product`)** — TypeScript telemedicine/ambient scribe SaaS on Cloudflare Workers, D1, Whisper, Drizzle, Bun, Vite.
+- **emrgent-ai (`anle9650/emrgent-ai`)** — Next.js / TypeScript AI scribe + chatbot for **OpenEMR** (transcribe → review chart edits → approve).
+
+### Local-First & Modular Pipelines
+- **local-ambient-scribe (`tobikuehl/local-ambient-scribe`)** — Offline `faster-whisper`/`whisper.cpp` + local practitioner voice-print diarization; separates clinical notes (SOAP/BIRP, reverse-chronological LIFO) from non-clinical memory in SQLite with a strict non-SaMD boundary (deterministic lexical keyword highlighting only).
+- **clinic-avt (`philip-hargreaves/clinic-avt`)** — C++20 on-device ambient voice technology with diarization, optimized with OpenVINO for Intel AI PCs.
+- **buildyourownscribe (`astronexus-llc/buildyourownscribe`)** — Step-by-step Python/MkDocs guide for zero-cloud local-first scribes (Whisper + local LLMs).
+- **openehr-ambientscribe (`pcmedsinge/openehr-ambientscribe`)** — TypeScript extractor saving structured clinical fields as versioned **openEHR** compositions in EHRbase.
+
+### Evaluation, Grounding & Omission Benchmarks *(Highest Relevance for Doctor Scribe)*
+- **OmissionBench (`composo-ai/omission-bench`)** — Benchmark harness + Hugging Face dataset (`ComposoAI/OmissionBench`) specifically studying **"omission blindness"** in LLM-as-a-judge evaluations of AI clinical notes.
+- **scribe-verify (`Stephonomon/scribe-verify`)** — Tests whether a **non-generative verifier** can check an AI scribe draft against a transcript with color-coded click-to-source citations and omission flags.
+- **scribe-bench (`napiermd/scribe-bench`)** — Public workbench checking whether AI scribe notes invent care, with aggregate evidence rows and receipts.
+- **clinical-scribe-kit (`aniquethaplawala/clinical-scribe-kit`)** — Open TypeScript resources (paired with Sully API): licensed clinical conversation dataset, 19 note templates, and EHR write-back schemas.
+
+### Key Takeaways Worth Borrowing
+1. **`OmissionBench` (Eval Quality):** Directly relevant to our `OmissionCheckJudgeMetric` — we should test our judge against known omission-blindness failure cases!
+2. **`scribe-verify` / `Phlox` (Grounding):** Line-by-line non-generative verification + click-to-source citations (already close to our `verify_transcript_quote` + `evidence_map`).
+3. **`local-ambient-scribe` (Speaker Identity):** Local practitioner **voice-print enrollment** would reliably distinguish the doctor from patients/attendants across every OPD visit without guessing `S0`.
+4. **`Phlox` (Desktop / Security):** `SQLCipher` encrypted SQLite + optional Tauri desktop wrapper for clinics needing zero-cloud local-first privacy.

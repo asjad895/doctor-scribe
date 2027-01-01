@@ -1,7 +1,8 @@
-"""6 realistic Indian OPD demo transcripts showcasing every clinical capability & edge case.
+"""7 realistic Indian OPD demo transcripts showcasing every clinical capability & edge case.
 
 Covers: 2-4 speakers, Hindi/Devanagari + Hinglish + English, negated & active allergies,
-self-corrections, past-drug filtering, patient intake extraction, and advice-only visits.
+self-corrections, past-drug filtering, patient intake extraction, advice-only visits,
+and colloquial slang + AYUSH herb-drug interaction checks.
 """
 from __future__ import annotations
 
@@ -99,6 +100,23 @@ DEMO_CASES: List[Dict[str, Any]] = [
                 "speaker_id": "S0",
                 "role": "doctor",
                 "text": "Saline nasal drops zaroorat padne par aur warm fluids dena. Crocin 500 half tablet subah-shaam sirf bukhar hone par teen din. Agar saans tez chale toh turant aana.",
+            },
+        ],
+    },
+    {
+        "id": "chronic_ayush_slang",
+        "title": "Chronic Follow-up (Slang + AYUSH Advisory)",
+        "patient_id": "PAT-DEMO-007",
+        "patient_label": "Meena Gupta, 54F",
+        "transcript": [
+            {"speaker_id": "S0", "role": "doctor", "text": "Namaste Meena ji, 54 female. BP 138/86, pulse 80, SpO2 98. Aaj kya dikkat hai?"},
+            {"speaker_id": "S1", "role": "patient", "text": "Doctor, mujhe sugar ki bimari aur pet mein jalan hai. Ghar pe roz subah karela juice aur raat ko ashwagandha leti hoon."},
+            {"speaker_id": "S0", "role": "doctor", "text": "Koi drug allergy hai?"},
+            {"speaker_id": "S1", "role": "patient", "text": "Nahi doctor, koi allergy nahi hai."},
+            {
+                "speaker_id": "S0",
+                "role": "doctor",
+                "text": "Theek hai, Thyronorm 50 subah khali pet 30 din aur Metformin 500 subah-shaam khaane ke baad 30 din continue karo. Pan-D subah khali pet 7 din lo. Ashwagandha aur karela ke saath sugar aur TSH monitor karenge. Agar chakkar ya tez dhadkan ho toh turant aana.",
             },
         ],
     },
