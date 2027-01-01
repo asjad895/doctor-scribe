@@ -569,6 +569,31 @@ def test_pdf_export_endpoint_and_builder() -> None:
     pdf_bytes = build_prescription_pdf(draft, {"doctor_name": "Dr. Sharma"})
     assert pdf_bytes.startswith(b"%PDF-")
 
+    # Test Indian slang ICD-10 + AYUSH interaction advisory tools
+    from backend.tools.clinical_reference import (
+        annotate_medical_slang,
+        check_ayush_interactions,
+        format_slang_annotations_for_llm,
+    )
+
+    slang = annotate_medical_slang("Patient ko sugar ki bimari, pet mein jalan aur thalai vali hai")
+    codes = {m["code"] for m in slang}
+    assert {"E11", "K30", "R51"}.issubset(codes)
+    assert all("start" in m and "end" in m and "language" in m for m in slang)
+    assert "Medical Slang NLU Annotations" in format_slang_annotations_for_llm(slang)
+
+    ayush = check_ayush_interactions(
+        [
+            {"generic_name": "WARFARIN SODIUM", "drug_name": "Acitrom"},
+            {"generic_name": "LEVOTHYROXINE", "drug_name": "Thyronorm"},
+        ],
+        "Roz haldi, garlic doodh aur ashwagandha leta hai",
+    )
+    assert ayush[0]["severity"] == "critical"
+    assert ayush[0]["herb"] == "ashwagandha"
+    assert ayush[0]["drug_match"] == "levothyroxine"
+    assert {"haldi", "garlic", "ashwagandha"} == {f["herb"] for f in ayush}
+
     # Verify template_sections + template_footer + active allergy safety guard
     import pymupdf
 

@@ -138,3 +138,21 @@
   - Added `ENABLE_OPENFDA_ENRICHMENT=false` and `ENABLE_ABDM_ENRICHMENT=false` to `HarnessSettings` (`backend/harness/config.py`) and `.env.example`, wired into `validate_node` (`backend/nodes/validate.py`) and `build_fhir_bundle(..., enrich_with_abdm=...)` (`backend/tools/fhir_export.py`, `backend/api/main.py`).
 - **Docs & Badges:** Replaced `README.md` pytest badge with **Stack** (`FastAPI | LangGraph | React`) and **Domain** (`Indian OPD | FHIR R4 | ABDM`) badges; updated `ARCHITECTURE.md` and `AGENTS.md`.
 - **Verification:** `python -m pytest backend/tests -q` passed **`56/56`**.
+
+### Streaming Module, PDF/Settings Redesign & Open-Source Clinical Intelligence (Same Session)
+- **Dedicated `backend/streaming/` Subsystem:**
+  - `auth.py`: `WsTicketStore` (60s single-use, session-bound CSPRNG tickets via `POST /api/sep/ws-token`) + `authorize_websocket()`. No permanent API keys in browser WS URLs.
+  - `buffer.py`: `AudioSpoolBuffer` (`SpooledTemporaryFile`, 512 KB RAM threshold, 25 MB hard cap).
+  - `session.py`: Hardened SEP batch-over-WS handler (`idle_timeout_seconds=120s`, `JSONDecodeError` guard, clean disconnect handling).
+  - `realtime.py`: Doc-verified PCM16 adapters — `SarvamRealtimeAdapter` (`wss://api.sarvam.ai/speech-to-text-realtime/ws`, `saaras:v4`, `language_code=auto`, binary `linear16`), `GeminiLiveTranscribeAdapter` (`models/gemini-3.5-transcribe-live`, `realtimeInput.audio`), and `AssemblyAIRealtimeAdapter` (`wss://streaming.assemblyai.com/v3/ws`, raw `Authorization`).
+  - `live.py`: Bidirectional PCM16 WS proxy (`WS /api/sep/sessions/{id}/live`) with ordered fallback chain + `frontend/public/pcm-worklet.js` & `frontend/src/lib/pcmRecorder.js` wired into the Mic button with automatic `/audio` fallback.
+- **STT Batch Fallback Fix:** Stripped `;codecs=opus` (`clean_mime`) in `SarvamSaarasSTT` and `GeminiTranscribeSTT`, surfaced Sarvam error bodies on HTTP >=400, and updated `GeminiTranscribeSTT` default model to **`gemini-3.5-transcribe`**.
+- **PDF Export & Settings Template Preview (`pdf_export.py`, `SettingsStudio.jsx`, `App.jsx`, `styles.css`):**
+  - Synced `build_prescription_pdf()` with `template_sections`, `template_footer`, Devanagari font fallbacks, `scale_low=0.6`, right-aligned `tabular-nums` `Total Qty`, and **active-allergy safety override** (always prints active allergies even if banner toggle is off).
+  - Added live side-by-side A4 Rx Preview in `SettingsStudio.jsx` with letterhead, `Date | Visit | ID`, `℞` anchor, generic-first ordering, and electronic sign-off footer; scoped light-paper CSS variables inside `[data-theme="dark"] .rx-paper-preview`.
+- **Open-Source Research & `vaidya-niti`-Aligned Clinical Tools (`docs/OPENSOURCE.md`, `backend/tools/clinical_reference.py`):**
+  - Cataloged 6 Indian OPD/ABDM repos + NHA EoI mandate in `docs/OPENSOURCE.md` and organized all patient-facing items under **Follow-Up Enhancements** (`ENABLE_PATIENT_PORTAL=false`, `ENABLE_PATIENT_CHAT=false`).
+  - Upgraded `annotate_medical_slang()` + `format_slang_annotations_for_llm()` (**65+ regex patterns across 7 Indian languages** with spans/region metadata) and `check_ayush_interactions()` (**21 entries across Ayurveda/Unani/Siddha/Homeopathy**, drug-class expansion, critical-first sorting).
+  - Registered both tools in `ToolRegistry` (`main.py`), allowlisted on `patient_qa_agent` (`AgentRegistry`), and wired `ENABLE_AYUSH_CHECKS` into `validate.py`.
+- **CI Fix:** Added `monkeypatch.setenv("GEMINI_API_KEY", "test-key")` in `test_full_evaluator_and_async_eval_job_store` (`backend/tests/test_core.py`).
+- **Verification:** `python -m pytest backend/tests -q` passed **`63/63`** and `npm run build` passed (`8.93s`).

@@ -19,6 +19,10 @@ class HarnessSettings(BaseModel):
     langfuse_enabled: bool = False
     enable_openfda_enrichment: bool = False
     enable_abdm_enrichment: bool = False
+    enable_ayush_checks: bool = False
+    # Follow-Up Enhancements (patient-facing features, off by default)
+    enable_patient_portal: bool = False
+    enable_patient_chat: bool = False
 
     @classmethod
     def from_env(cls) -> "HarnessSettings":
@@ -32,6 +36,9 @@ class HarnessSettings(BaseModel):
             ),
             enable_openfda_enrichment=os.getenv("ENABLE_OPENFDA_ENRICHMENT", "").strip().lower() in {"1", "true", "yes"},
             enable_abdm_enrichment=os.getenv("ENABLE_ABDM_ENRICHMENT", "").strip().lower() in {"1", "true", "yes"},
+            enable_ayush_checks=os.getenv("ENABLE_AYUSH_CHECKS", "").strip().lower() in {"1", "true", "yes"},
+            enable_patient_portal=os.getenv("ENABLE_PATIENT_PORTAL", "").strip().lower() in {"1", "true", "yes"},
+            enable_patient_chat=os.getenv("ENABLE_PATIENT_CHAT", "").strip().lower() in {"1", "true", "yes"},
         )
 
     def to_public_dict(self) -> Dict[str, Any]:

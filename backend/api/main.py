@@ -140,7 +140,12 @@ def _build_app_tool_registry():
     from backend.harness.tools.mcp_adapter import MCPServerConfig, register_mcp_tools
     from backend.harness.tools.registry import ToolRegistry, ToolSpec
     from backend.harness.config import HarnessSettings
-    from backend.tools.clinical_reference import lookup_abdm_terminology, lookup_drug_safety_label
+    from backend.tools.clinical_reference import (
+        annotate_medical_slang,
+        check_ayush_interactions,
+        lookup_abdm_terminology,
+        lookup_drug_safety_label,
+    )
     from backend.tools.fhir_ehr_store import list_demo_ehr_bundles, save_fhir_bundle_to_demo_ehr
     from backend.tools.icd10_lookup import lookup_icd10
     from backend.tools.lab_loinc import normalize_lab_indicator
@@ -244,6 +249,13 @@ def _build_app_tool_registry():
         )
     )
 
+    class _MedicalSlangParams(BaseModel):
+        text: str = Field(..., description="Hindi/Hinglish clinical text or symptom phrase to map to ICD-10.")
+
+    class _AyushCheckParams(BaseModel):
+        rx_items: List[Dict[str, Any]] = Field(default_factory=list, description="List of prescribed medicine dicts.")
+        transcript_text: str = Field(default="", description="Consultation text mentioning any herbal/AYUSH remedies.")
+
     async def _abdm_term_handler(params: Dict[str, Any]) -> Dict[str, Any]:
         return await asyncio.to_thread(
             lookup_abdm_terminology,
@@ -259,6 +271,37 @@ def _build_app_tool_registry():
             handler=_abdm_term_handler,
             source_kind="external_api",
             timeout_seconds=6.0,
+        )
+    )
+
+    async def _medical_slang_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        matches = annotate_medical_slang(str(params.get("text") or ""))
+        return {"found": bool(matches), "matches": matches}
+
+    reg.register(
+        ToolSpec(
+            name="annotate_medical_slang",
+            description="Map Indian Hindi/Hinglish colloquial clinical phrases (e.g., 'sugar ki bimari') to ICD-10 codes.",
+            params_model=_MedicalSlangParams,
+            handler=_medical_slang_handler,
+            source_kind="native",
+        )
+    )
+
+    async def _ayush_check_handler(params: Dict[str, Any]) -> Dict[str, Any]:
+        findings = check_ayush_interactions(
+            params.get("rx_items") or [],
+            str(params.get("transcript_text") or ""),
+        )
+        return {"found": bool(findings), "findings": findings}
+
+    reg.register(
+        ToolSpec(
+            name="check_ayush_interactions",
+            description="Check prescribed allopathic drugs against AYUSH/herbal remedies mentioned in the consult.",
+            params_model=_AyushCheckParams,
+            handler=_ayush_check_handler,
+            source_kind="native",
         )
     )
 
