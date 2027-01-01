@@ -736,12 +736,14 @@ def test_memory_store_and_prior_allergy_conflict_rule(tmp_path) -> None:
     assert disabled_ctx.patient_history is None
 
 
-def test_full_evaluator_and_async_eval_job_store(tmp_path) -> None:
+def test_full_evaluator_and_async_eval_job_store(tmp_path, monkeypatch) -> None:
     import json
     from unittest.mock import AsyncMock, patch
     from types import SimpleNamespace
     from backend.background import create_eval_job, get_eval_job, list_eval_reports, save_eval_report, update_eval_job
     from backend.evals import DraftEvaluator
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
 
     draft = {
         "transcript": [{"speaker_id": "S0", "text": "Dolo 650 1-0-1 3 days"}],
