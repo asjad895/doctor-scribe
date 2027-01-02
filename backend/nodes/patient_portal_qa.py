@@ -11,6 +11,7 @@ Never diagnoses new conditions, changes doses, or reads unapproved drafts / inte
 from __future__ import annotations
 
 import json
+import logging
 from typing import Annotated, Any, Dict, List, Optional
 
 from langchain.agents import create_agent
@@ -21,8 +22,9 @@ from pydantic import Field
 from backend.graph import build_langgraph_config
 from backend.harness.agents import AgentRegistry, build_default_agent_registry
 from backend.harness.contracts import IdentityContext
-from backend.harness.governance.budget import EncounterBudgetTracker
+from backend.harness.governance.budget import EncounterBudgetPolicy, EncounterBudgetTracker
 from backend.harness.governance.policy import PolicyEngine
+from backend.harness.memory_manager import AgentMemoryManager, MemoryPolicy
 from backend.harness.router import ProviderRouter
 from backend.harness.tools.registry import ToolRegistry
 from backend.nodes.patient_qa import PatientQAChatModel
@@ -30,6 +32,7 @@ from backend.providers.factory import ProviderFactory
 from backend.tools.patient_portal import build_grade6_patient_summary, build_patient_chat_fallback
 
 AGENT_ID = "patient_portal_chat_agent"
+_logger = logging.getLogger("doctor_scribe.patient_portal_qa")
 
 
 def _build_portal_tools(
@@ -95,6 +98,7 @@ async def run_patient_portal_qa_agent(
     doctor_name: str,
     clinic_name: str,
     lang: str = "hinglish",
+    history: Optional[List[Dict[str, str]]] = None,
     router: Optional[ProviderRouter] = None,
     tool_registry: Optional[ToolRegistry] = None,
     policy_engine: Optional[PolicyEngine] = None,
@@ -151,7 +155,7 @@ async def run_patient_portal_qa_agent(
     try:
         llm = PatientQAChatModel(
             router=router,
-            budget=EncounterBudgetTracker(max_wall_time_sec=max_wall_time),
+            budget=EncounterBudgetTracker(EncounterBudgetPolicy(max_wall_time_sec=max_wall_time)),
             providers=ProviderFactory.build_llm_chain(),
             max_model_calls=max_calls,
         )
@@ -167,7 +171,11 @@ async def run_patient_portal_qa_agent(
         )
         if identity is not None:
             lg_config.setdefault("metadata", {}).update(identity.to_trace_metadata())
-        result = await agent.ainvoke({"messages": [("user", user_msg)]}, config=lg_config or None)
+        memory_scopes = spec.memory_scopes if spec else ("approved_visit_only", "session_turns")
+        mem_mgr = AgentMemoryManager(MemoryPolicy(scopes=memory_scopes, max_turns=6, read_only=True))
+        lg_messages: List[tuple[str, str]] = mem_mgr.window_turns(history)
+        lg_messages.append(("user", user_msg))
+        result = await agent.ainvoke({"messages": lg_messages}, config=lg_config or None)
         messages = result.get("messages") or []
         final_text = ""
         for msg in reversed(messages):
@@ -182,8 +190,8 @@ async def run_patient_portal_qa_agent(
                 "identity": identity.to_trace_metadata() if identity else None,
                 "provider": "harness_agent",
             }
-    except Exception:
-        pass
+    except Exception as exc:
+        _logger.warning("patient_portal_chat_agent failed; using deterministic fallback: %s", exc)
 
     return {
         "answer": build_patient_chat_fallback(question, approved_draft, lang=lang, doctor_name=doctor_name),

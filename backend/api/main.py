@@ -694,6 +694,7 @@ class PatientPortalLinkRequest(BaseModel):
 class PatientPortalAskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
     lang: str = Field(default="hinglish", pattern="^(en|hinglish|hi)$")
+    history: List[Dict[str, str]] = Field(default_factory=list, max_length=12)
 
 
 @app.post("/api/patient-portal/links", dependencies=[Depends(_require_api_key)])
@@ -867,6 +868,7 @@ async def ask_patient_portal_visit(
         doctor_name=doc_name,
         clinic_name=clinic_name,
         lang=req.lang,
+        history=req.history[-6:],
         router=_router,
         tool_registry=_tool_registry,
         policy_engine=_policy,

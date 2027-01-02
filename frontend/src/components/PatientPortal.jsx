@@ -10,6 +10,63 @@ const LANG_OPTIONS = [
   { id: "hi", label: "हिंदी" },
 ];
 
+function renderInlineBold(text) {
+  const parts = String(text || "").split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={i} className="font-semibold text-[var(--text)]">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
+}
+
+function FormattedAnswer({ text }) {
+  const raw = String(text || "")
+    // Normalize inline bullet lists like "here: * **Med:**" onto separate lines
+    .replace(/\s+\*\s+(?=\*\*|[A-Z])/g, "\n* ");
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const blocks = [];
+  let listItems = [];
+
+  const flushList = () => {
+    if (listItems.length) {
+      blocks.push({ type: "ul", items: listItems });
+      listItems = [];
+    }
+  };
+
+  for (const line of lines) {
+    if (/^([*\-•]|\d+[.)])\s+/.test(line)) {
+      listItems.push(line.replace(/^([*\-•]|\d+[.)])\s+/, ""));
+    } else {
+      flushList();
+      blocks.push({ type: "p", text: line });
+    }
+  }
+  flushList();
+
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {blocks.map((block, idx) =>
+        block.type === "ul" ? (
+          <ul key={idx} className="my-1 list-disc space-y-1 pl-4">
+            {block.items.map((item, j) => (
+              <li key={j}>{renderInlineBold(item)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={idx} className="m-0">
+            {renderInlineBold(block.text)}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
 export default function PatientPortal({ token, apiBase }) {
   const [lang, setLang] = useState("hinglish");
   const [data, setData] = useState(null);
@@ -23,6 +80,9 @@ export default function PatientPortal({ token, apiBase }) {
     e.preventDefault();
     const q = question.trim();
     if (!q || asking) return;
+    const historyPayload = messages
+      .slice(-6)
+      .map((m) => ({ role: m.role, text: String(m.text || "") }));
     setQuestion("");
     setMessages((prev) => [...prev, { role: "user", text: q }]);
     setAsking(true);
@@ -30,7 +90,7 @@ export default function PatientPortal({ token, apiBase }) {
       const res = await fetch(`${apiBase}/patient-portal/${encodeURIComponent(token)}/ask`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, lang }),
+        body: JSON.stringify({ question: q, lang, history: historyPayload }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -293,7 +353,7 @@ export default function PatientPortal({ token, apiBase }) {
                             : "mr-auto max-w-[90%] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--text)]"
                       }
                     >
-                      {m.text}
+                      {m.role === "assistant" ? <FormattedAnswer text={m.text} /> : m.text}
                     </div>
                   ))}
                 </div>

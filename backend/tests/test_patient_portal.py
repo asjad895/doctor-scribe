@@ -144,3 +144,31 @@ def test_patient_portal_red_flag_and_chat_gate() -> None:
         json={"question": "When to take Dolo?"},
     )
     assert blocked.status_code == 403
+
+
+def test_agent_memory_manager_and_registry_scopes() -> None:
+    from backend.harness.agents import build_default_agent_registry
+    from backend.harness.memory_manager import AgentMemoryManager, MemoryPolicy
+
+    mgr = AgentMemoryManager(MemoryPolicy(scopes=("approved_visit_only", "session_turns"), max_turns=2))
+    assert mgr.allows_scope("approved_visit_only") is True
+    assert mgr.allows_scope("patient_approved_history") is False
+    turns = mgr.window_turns(
+        [
+            {"role": "user", "text": "one"},
+            {"role": "assistant", "text": "two"},
+            {"role": "system", "text": "should be stripped"},
+            {"role": "user", "text": "three"},
+        ]
+    )
+    assert turns == [("user", "three")]
+
+    no_mem = AgentMemoryManager(MemoryPolicy(scopes=()))
+    assert no_mem.window_turns([{"role": "user", "text": "hi"}]) == []
+
+    reg = build_default_agent_registry()
+    portal_spec = reg.get("patient_portal_chat_agent")
+    assert portal_spec is not None
+    assert portal_spec.memory_scopes == ("approved_visit_only", "session_turns")
+    assert reg.get("eval_judge_agent").memory_scopes == ()
+    assert "memory_scopes" in portal_spec.to_public_dict()

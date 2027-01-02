@@ -16,6 +16,7 @@ class AgentSpec:
     description: str
     output_schema: str
     allowed_tools: Tuple[str, ...] = ()
+    memory_scopes: Tuple[str, ...] = ()
     model_chain: str = "llm_chain"
     max_model_calls: int = 1
     max_wall_time_sec: float = 25.0
@@ -36,6 +37,7 @@ class AgentSpec:
             "description": self.description,
             "output_schema": self.output_schema,
             "allowed_tools": list(self.allowed_tools),
+            "memory_scopes": list(self.memory_scopes),
             "model_chain": self.model_chain,
             "max_model_calls": self.max_model_calls,
             "max_wall_time_sec": self.max_wall_time_sec,
@@ -96,6 +98,7 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
             description="Extracts speaker roles, patient demographics, vitals, chief complaints, and allergies.",
             output_schema="ClinicalIntakeSchema",
             allowed_tools=(),
+            memory_scopes=("doctor_preferences", "patient_approved_history"),
             model_chain="llm_chain",
             max_model_calls=1,
             max_wall_time_sec=cfg.max_wall_time_sec,
@@ -110,6 +113,7 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
             description="Extracts provisional diagnosis, Rx items, advice, follow-up, and red flags.",
             output_schema="ClinicalPlanSchema",
             allowed_tools=(),
+            memory_scopes=("doctor_preferences", "patient_approved_history"),
             model_chain="llm_chain",
             max_model_calls=1,
             max_wall_time_sec=cfg.max_wall_time_sec,
@@ -124,6 +128,7 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
             description="Performs at most 1 targeted repair pass on hard deterministic safety findings.",
             output_schema="EncounterDraftSchema",
             allowed_tools=(),
+            memory_scopes=("session_turns",),
             model_chain="repair_chain",
             max_model_calls=1,
             max_wall_time_sec=cfg.max_wall_time_sec,
@@ -147,6 +152,7 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
                 "annotate_medical_slang",
                 "check_ayush_interactions",
             ),
+            memory_scopes=("doctor_preferences", "patient_approved_history", "session_turns"),
             model_chain="llm_chain",
             max_model_calls=cfg.patient_qa_max_model_calls,
             max_wall_time_sec=cfg.max_wall_time_sec,
@@ -175,6 +181,7 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
             description="Read-only patient Q&A strictly scoped to approved visits; non-prescribing with emergency escalation.",
             output_schema="PatientChatAnswer",
             allowed_tools=("lookup_indian_drug", "lookup_drug_safety_label"),
+            memory_scopes=("approved_visit_only", "session_turns"),
             model_chain="llm_chain",
             max_model_calls=2,
             max_wall_time_sec=15.0,
