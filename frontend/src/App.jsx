@@ -1726,6 +1726,94 @@ export default function App() {
               </div>
             </section>
 
+            <section id="followup" className="product-section">
+              <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2">
+                <div className="flex flex-col gap-4">
+                  <div className="showcase-pill self-start">Follow-Up Enhancements · Opt-In</div>
+                  <h2 className="m-0">Care doesn&apos;t stop when the visit ends</h2>
+                  <p className="muted m-0 text-sm leading-relaxed">
+                    Patients forget verbal dosing instructions the moment they leave the OPD. One click after
+                    sign-off shares a clear, plain-language visit card — no app download required.
+                  </p>
+                  <div className="flex flex-col gap-3 pt-1">
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                      <div className="text-sm font-bold text-[var(--text)]">1. Simple Grade-6 Summary (EN · Hinglish · हिंदी)</div>
+                      <p className="muted mt-1 mb-0 text-xs">
+                        Converts 1-0-1 / BD / TDS prescriptions into clear morning, afternoon, and night schedules
+                        with before/after food timing and urgent red flags.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                      <div className="text-sm font-bold text-[var(--text)]">2. Signed, Revocable Magic Link</div>
+                      <p className="muted mt-1 mb-0 text-xs">
+                        HMAC-signed expiring links with instant revocation (jti) and zero raw patient IDs in URLs.
+                        Shows only doctor-approved visits and prior history.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
+                      <div className="text-sm font-bold text-[var(--text)]">3. Guardrailed Patient Q&amp;A (Off by Default)</div>
+                      <p className="muted mt-1 mb-0 text-xs">
+                        Controlled per clinic in Settings. Runs through our governed harness agent with read-only
+                        tools, non-prescribing rules, and automatic emergency escalation.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mobile Patient Portal Mockup */}
+                <div className="mx-auto w-full max-w-[340px] rounded-[28px] border-2 border-[var(--border)] bg-[var(--surface)] p-3 shadow-xl">
+                  <div className="mx-auto mb-3 h-1.5 w-16 rounded-full bg-[var(--border)]" aria-hidden="true" />
+                  <div className="flex flex-col gap-2.5 rounded-2xl bg-[var(--bg)] p-3">
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-[var(--primary)]">Dr. Rajesh Sharma</div>
+                          <div className="text-[10px] text-[var(--muted)]">City OPD Clinic · Verified Visit</div>
+                        </div>
+                        <span className="rounded-full bg-[var(--ok-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ok)]">
+                          Approved
+                        </span>
+                      </div>
+                      <div className="mt-2 flex gap-1 text-[10px] font-semibold">
+                        <span className="rounded-full bg-[var(--primary)] px-2 py-0.5 text-white">Hinglish</span>
+                        <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[var(--muted)]">EN</span>
+                        <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[var(--muted)]">हिंदी</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                      <div className="flex items-center justify-between text-xs font-bold text-[var(--text)]">
+                        <span>Metformin 500</span>
+                        <span className="rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted)]">30 days</span>
+                      </div>
+                      <div className="text-[10px] font-semibold uppercase text-[var(--primary)]">METFORMIN</div>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                        <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-0.5 font-medium">
+                          Subah · Raat
+                        </span>
+                        <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[var(--muted)]">
+                          Khaane ke baad
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-red-200 bg-red-50/80 px-3 py-2 text-[10px] font-medium text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                      <strong>Turant dikhayein agar:</strong> Chakkar ya saans lene mein takleef ho.
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[10px]">
+                      <div className="ml-auto mb-1.5 w-fit rounded-lg bg-[var(--primary)] px-2.5 py-1 text-white">
+                        Metformin kab leni hai?
+                      </div>
+                      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1.5 text-[var(--text)]">
+                        Subah aur raat khaane ke baad. Dose badalne se pehle Dr. Sharma se poochein.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
             <section id="examples" className="product-section">
               <div className="carousel-head">
                 <div>

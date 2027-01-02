@@ -25,7 +25,8 @@ from backend.harness.governance.budget import EncounterBudgetTracker
 from backend.harness.governance.policy import PolicyEngine
 from backend.harness.router import ProviderRouter
 from backend.harness.tools.registry import ToolRegistry
-from backend.nodes.patient_qa import _BudgetedProviderRouterChatModel
+from backend.nodes.patient_qa import PatientQAChatModel
+from backend.providers.factory import ProviderFactory
 from backend.tools.patient_portal import build_grade6_patient_summary, build_patient_chat_fallback
 
 AGENT_ID = "patient_portal_chat_agent"
@@ -148,9 +149,10 @@ async def run_patient_portal_qa_agent(
     user_msg = f"<approved_prescription>\n{approved_ctx}\n</approved_prescription>\n\nPatient question: {question}"
 
     try:
-        llm = _BudgetedProviderRouterChatModel(
+        llm = PatientQAChatModel(
             router=router,
             budget=EncounterBudgetTracker(max_wall_time_sec=max_wall_time),
+            providers=ProviderFactory.build_llm_chain(),
             max_model_calls=max_calls,
         )
         agent = create_agent(llm, tools=tools, system_prompt=sys_prompt)  # compiles to LangGraph StateGraph
