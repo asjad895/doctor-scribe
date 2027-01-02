@@ -168,4 +168,19 @@ def build_default_agent_registry(settings: Optional[HarnessSettings] = None) -> 
             requires_hitl=False,
         )
     )
+    reg.register(
+        AgentSpec(
+            agent_id="patient_portal_chat_agent",
+            role="Patient Follow-Up Assistant",
+            description="Read-only patient Q&A strictly scoped to approved visits; non-prescribing with emergency escalation.",
+            output_schema="PatientChatAnswer",
+            allowed_tools=("lookup_indian_drug", "lookup_drug_safety_label"),
+            model_chain="llm_chain",
+            max_model_calls=2,
+            max_wall_time_sec=15.0,
+            read_only=True,
+            requires_hitl=False,
+            enabled=cfg.enable_patient_chat,
+        )
+    )
     return reg

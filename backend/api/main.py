@@ -677,6 +677,205 @@ async def export_whatsapp(req: WhatsAppExportRequest) -> Dict[str, Any]:
     return {"ok": True, "text": "\n".join(lines)}
 
 
+def _is_patient_chat_enabled(doc_settings: Dict[str, Any]) -> bool:
+    """Resolve chat enablement from per-doctor Settings, honoring explicit env kill-switch."""
+    env_override = os.getenv("ENABLE_PATIENT_CHAT", "").strip().lower()
+    if env_override in {"0", "false", "no"}:
+        return False
+    return bool(doc_settings.get("enable_patient_chat", False))
+
+
+class PatientPortalLinkRequest(BaseModel):
+    draft: Dict[str, Any]
+    lang: str = Field(default="hinglish", pattern="^(en|hinglish|hi)$")
+    ttl_days: Optional[int] = Field(default=None, ge=1, le=90)
+
+
+class PatientPortalAskRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=500)
+    lang: str = Field(default="hinglish", pattern="^(en|hinglish|hi)$")
+
+
+@app.post("/api/patient-portal/links", dependencies=[Depends(_require_api_key)])
+def create_patient_portal_link(
+    req: PatientPortalLinkRequest,
+    request: Request,
+    doctor_id: str = "DR-DEFAULT",
+) -> Dict[str, Any]:
+    """Follow-Up Enhancements: issue a signed magic link & Grade-6 WhatsApp summary for an approved draft."""
+    allowed, reason = _policy.check_export_allowed(req.draft, "patient_portal")
+    if not allowed:
+        raise HTTPException(status_code=403, detail=reason)
+    from backend.tools.patient_portal import (
+        build_grade6_patient_summary,
+        issue_portal_token,
+        verify_portal_token,
+    )
+
+    doc_settings = get_doctor_settings(doctor_id)
+    ttl_days = req.ttl_days or max(1, min(90, int(doc_settings.get("portal_link_days") or 30)))
+    pid = str(req.draft.get("patient_id") or "PAT-DEMO-001")
+    sid = str(req.draft.get("session_id") or "")
+    token, expires_at = issue_portal_token(
+        patient_id=pid,
+        session_id=sid,
+        ttl_seconds=ttl_days * 24 * 3600,
+    )
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    portal_path = f"/p/{token}"
+    portal_url = f"{origin}{portal_path}" if origin else portal_path
+    summary = build_grade6_patient_summary(req.draft, lang=req.lang, portal_url=portal_url)
+    claims = verify_portal_token(token) or {}
+    return {
+        "ok": True,
+        "token": token,
+        "jti": claims.get("jti", ""),
+        "portal_path": portal_path,
+        "portal_url": portal_url,
+        "expires_at": expires_at,
+        "whatsapp_message": summary["summary_text"],
+        "patient_summary": summary,
+    }
+
+
+@app.post("/api/patient-portal/links/{jti}/revoke", dependencies=[Depends(_require_api_key)])
+def revoke_patient_portal_link(jti: str) -> Dict[str, Any]:
+    """Revoke a previously issued patient portal link immediately by its `jti` claim."""
+    from backend.tools.patient_portal import revoke_portal_token_id
+
+    revoke_portal_token_id(jti)
+    return {"ok": True, "revoked": True, "jti": jti}
+
+
+@app.get("/api/patient-portal/{token}")
+def get_patient_portal_visit(token: str, lang: str = "hinglish", doctor_id: str = "DR-DEFAULT") -> Dict[str, Any]:
+    """Follow-Up Enhancements: read-only patient view scoped strictly to approved visits via signed token."""
+    from backend.tools.patient_portal import build_grade6_patient_summary, verify_portal_token
+
+    claims = verify_portal_token(token)
+    if not claims:
+        raise HTTPException(status_code=401, detail="Invalid or expired patient portal link.")
+
+    pid = claims["patient_id"]
+    sid = claims["session_id"]
+    visits = [
+        v for v in get_patient_visits(doctor_id, pid) if (v.get("draft") or {}).get("doctor_approved")
+    ]
+    current = next((v for v in visits if v.get("session_id") == sid), None) or (visits[0] if visits else None)
+    if not current:
+        raise HTTPException(status_code=404, detail="No approved visit found for this link.")
+
+    current_draft = current.get("draft") or {}
+    summary = build_grade6_patient_summary(current_draft, lang=lang)
+    doc_settings = get_doctor_settings(doctor_id)
+    prior_visits = [
+        {
+            "session_id": v.get("session_id"),
+            "created_at": v.get("created_at"),
+            "provisional_diagnosis": (v.get("draft") or {}).get("provisional_diagnosis") or [],
+            "rx_items": (v.get("draft") or {}).get("rx_items") or [],
+        }
+        for v in visits
+        if v.get("session_id") != current.get("session_id")
+    ]
+    return {
+        "ok": True,
+        "clinic": {
+            "doctor_name": doc_settings.get("doctor_name") or "Dr. Rajesh Sharma",
+            "qualifications": doc_settings.get("qualifications") or "",
+            "reg_no": doc_settings.get("reg_no") or "",
+            "clinic": doc_settings.get("clinic") or "",
+        },
+        "patient_summary": summary,
+        "visit": {
+            "session_id": current.get("session_id"),
+            "created_at": current.get("created_at"),
+        },
+        "prior_visits": prior_visits,
+        "chat_enabled": _is_patient_chat_enabled(doc_settings),
+    }
+
+
+@app.post("/api/patient-portal/{token}/ask")
+async def ask_patient_portal_visit(
+    token: str,
+    req: PatientPortalAskRequest,
+    doctor_id: str = "DR-DEFAULT",
+) -> Dict[str, Any]:
+    """Follow-Up Enhancements: read-only, non-prescribing Q&A scoped strictly to the token's approved visit."""
+    from backend.tools.patient_portal import (
+        build_grade6_patient_summary,
+        build_patient_chat_fallback,
+        detect_patient_red_flag,
+        verify_portal_token,
+    )
+
+    claims = verify_portal_token(token)
+    if not claims:
+        raise HTTPException(status_code=401, detail="Invalid or expired patient portal link.")
+
+    doc_settings = get_doctor_settings(doctor_id)
+    if not _is_patient_chat_enabled(doc_settings):
+        raise HTTPException(status_code=403, detail="Patient Q&A chat is disabled in clinic settings.")
+
+    if not _ip_rate_limiter.allow(f"portal:{claims['patient_id']}", max_requests=5):
+        raise HTTPException(status_code=429, detail="Too many questions — please wait a minute and try again.")
+
+    doc_name = doc_settings.get("doctor_name") or "your doctor"
+    clinic_name = doc_settings.get("clinic") or "the clinic"
+    red_flag = detect_patient_red_flag(req.question)
+    if red_flag:
+        return {
+            "ok": True,
+            "escalated": True,
+            "red_flag": red_flag,
+            "answer": (
+                f"This sounds urgent ({red_flag}). Please call {clinic_name} "
+                f"or visit the nearest emergency department immediately — do not wait for chat advice."
+            ),
+        }
+
+    visits = [
+        v for v in get_patient_visits(doctor_id, claims["patient_id"]) if (v.get("draft") or {}).get("doctor_approved")
+    ]
+    current = next((v for v in visits if v.get("session_id") == claims["session_id"]), None) or (
+        visits[0] if visits else None
+    )
+    if not current:
+        raise HTTPException(status_code=404, detail="No approved visit found for this link.")
+
+    from backend.harness.contracts import IdentityContext
+    from backend.nodes.patient_portal_qa import run_patient_portal_qa_agent
+
+    # Ensure the agent registry snapshot reflects this clinic's opted-in chat setting for PEP checks.
+    portal_agent_reg = build_default_agent_registry()
+    portal_spec = portal_agent_reg.get("patient_portal_chat_agent")
+    if portal_spec:
+        portal_spec.enabled = True
+
+    identity = IdentityContext(
+        role="patient_portal",
+        actor_id=f"patient:{claims['patient_id']}",
+        doctor_id=doctor_id,
+        patient_id=claims["patient_id"],
+        session_id=str(current.get("session_id") or claims["session_id"]),
+        agent_id="patient_portal_chat_agent",
+    )
+    agent_res = await run_patient_portal_qa_agent(
+        question=req.question,
+        approved_draft=current.get("draft") or {},
+        doctor_name=doc_name,
+        clinic_name=clinic_name,
+        lang=req.lang,
+        router=_router,
+        tool_registry=_tool_registry,
+        policy_engine=_policy,
+        agent_registry=portal_agent_reg,
+        identity=identity,
+    )
+    return {"ok": True, "escalated": False, **agent_res}
+
+
 @app.post("/api/export/fhir", dependencies=[Depends(_require_api_key)])
 async def export_fhir(req: WhatsAppExportRequest) -> Dict[str, Any]:
     """Export a doctor-approved draft as a FHIR R4 Bundle via MCPToolAdapter (`mcp.fhir_ehr.save_bundle`)."""

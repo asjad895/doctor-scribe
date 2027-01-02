@@ -23,6 +23,7 @@ import { findMatchedTurnIndex, getHighlightRanges, getTurnTimes, setEvidenceSyno
 import RichAgentContent from "./RichAgentContent";
 
 const AdminConsole = lazy(() => import("./components/AdminConsole"));
+const PatientPortal = lazy(() => import("./components/PatientPortal"));
 const PatientsPanel = lazy(() => import("./components/PatientsPanel"));
 const SettingsStudio = lazy(() => import("./components/SettingsStudio"));
 
@@ -285,10 +286,21 @@ function renderHighlightedText(text, target) {
 }
 
 export default function App() {
+  const portalMatch =
+    typeof window !== "undefined" ? window.location.pathname.match(/^\/p\/([^/]+)/) : null;
+  if (portalMatch) {
+    return (
+      <Suspense fallback={<div className="p-8 text-center text-sm text-[var(--muted)]">Loading visit…</div>}>
+        <PatientPortal token={decodeURIComponent(portalMatch[1])} apiBase={API_BASE} />
+      </Suspense>
+    );
+  }
+
   const [tab, setTab] = useState("home");
   const [patientId, setPatientId] = useState("PAT-DEMO-001");
   const [demos, setDemos] = useState([]);
   const [status, setStatus] = useState("");
+  const [sharedPortalUrl, setSharedPortalUrl] = useState("");
   const [composerText, setComposerText] = useState("");
   const [showContextMenu, setShowContextMenu] = useState(false);
   const [showDemoPicker, setShowDemoPicker] = useState(false);
@@ -1073,6 +1085,37 @@ export default function App() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  async function handleSharePatientLink() {
+    if (!draft) return;
+    const lang = settings.wa_lang === "en" ? "en" : "hinglish";
+    try {
+      const res = await apiFetch(`${API_BASE}/patient-portal/links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          draft: { ...draft, patient_id: patientId, session_id: sessionId || "" },
+          lang,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setStatus(body.detail || "Approve & Sign Off first before sharing a patient link.");
+        return;
+      }
+      const data = await res.json();
+      const fullUrl = data.portal_url || `${window.location.origin}${data.portal_path}`;
+      setSharedPortalUrl(fullUrl);
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        setStatus("Link copied!");
+      } catch {
+        setStatus("Patient link ready:");
+      }
+    } catch {
+      setStatus("Could not create patient portal link — ensure FastAPI is running.");
+    }
   }
 
   async function openPatientsTab() {
@@ -1999,7 +2042,21 @@ export default function App() {
           <div className="workspace-inner">
             {tab === "consult" && (
               <>
-                {status && !isBusy && <div className="status-msg no-print">{status}</div>}
+                {status && !isBusy && (
+                  <div className="status-msg no-print" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <span>{status}</span>
+                    {sharedPortalUrl && (status === "Link copied!" || status === "Patient link ready:") && (
+                      <a
+                        href={sharedPortalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "var(--primary)", fontWeight: 700, textDecoration: "underline" }}
+                      >
+                        Open patient view ↗
+                      </a>
+                    )}
+                  </div>
+                )}
 
                 {labReport && (
                   <div className="card no-print" style={{ marginBottom: 14 }}>
@@ -2406,6 +2463,14 @@ export default function App() {
                           onClick={handleFhirExport}
                         >
                           Send to EHR (FHIR)
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          disabled={!draft.doctor_approved}
+                          onClick={handleSharePatientLink}
+                          title="Copy WhatsApp-ready Grade-6 summary and signed patient visit link"
+                        >
+                          Share Link
                         </button>
                         <button
                           className="btn btn-success btn-sm"

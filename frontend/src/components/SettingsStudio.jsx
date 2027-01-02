@@ -413,6 +413,34 @@ export default function SettingsStudio({
                 />
                 <span>Use saved doctor preferences &amp; prior patient history during drafting</span>
               </label>
+              <div className="mt-1 border-t border-[var(--border)] pt-3">
+                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                  Follow-Up Enhancements (Patient Portal)
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5 text-xs font-medium text-[var(--text)]">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.enable_patient_chat)}
+                    onChange={(e) => setSettings({ ...settings, enable_patient_chat: e.target.checked })}
+                  />
+                  <span>Enable read-only &ldquo;Ask About My Visit&rdquo; chat on shared patient links</span>
+                </label>
+                <label className="mt-2.5 flex flex-col gap-1 text-xs font-semibold text-[var(--muted)]">
+                  Portal Link Validity (days)
+                  <Input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={settings.portal_link_days ?? 30}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        portal_link_days: Math.max(1, Math.min(90, Number(e.target.value) || 30)),
+                      })
+                    }
+                  />
+                </label>
+              </div>
             </CardContent>
           </Card>
 

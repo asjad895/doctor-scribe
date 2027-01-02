@@ -237,6 +237,9 @@ DEFAULT_DOCTOR_SETTINGS: Dict[str, Any] = {
     "specialty": "general_practice",
     "consult_template": "general_opd",
     "clinic_formulary": "",
+    # Follow-Up Enhancements (per-doctor patient portal defaults)
+    "enable_patient_chat": False,
+    "portal_link_days": 30,
 }
 
 

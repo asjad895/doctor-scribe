@@ -945,6 +945,7 @@ def test_agent_registry_identity_permissions_and_overview() -> None:
         "react_repair_agent",
         "patient_qa_agent",
         "eval_judge_agent",
+        "patient_portal_chat_agent",
     ]
     assert reg.can_use_tool("react_intake_agent", "lookup_indian_drug") is False
     assert reg.can_use_tool("patient_qa_agent", "lookup_indian_drug") is True

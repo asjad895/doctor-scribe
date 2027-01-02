@@ -6,7 +6,40 @@ extended without modifying the LangGraph pipeline (Open/Closed Principle).
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+import hashlib
 from typing import Any, Dict, List, Optional, Protocol, Tuple, runtime_checkable
+
+
+def _opaque_id(value: str) -> str:
+    """One-way truncated SHA-256 hash so external traces never leak raw patient IDs."""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+
+
+@dataclass(frozen=True)
+class IdentityContext:
+    """Immutable caller & agent identity envelope passed from API -> Harness -> LangGraph."""
+
+    role: str  # "doctor" | "patient_portal" | "admin"
+    actor_id: str
+    doctor_id: str
+    patient_id: str = ""
+    session_id: str = ""
+    agent_id: str = ""
+
+    def to_trace_metadata(self) -> Dict[str, str]:
+        """Privacy-safe metadata for LangGraph / Langfuse traces (hashes patient & actor IDs)."""
+        return {
+            "role": self.role,
+            "actor_hash": _opaque_id(self.actor_id),
+            "doctor_id": self.doctor_id,
+            "patient_hash": _opaque_id(self.patient_id),
+            "session_id": self.session_id,
+            "agent_id": self.agent_id,
+        }
 
 
 @runtime_checkable
