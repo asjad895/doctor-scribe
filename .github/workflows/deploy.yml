@@ -44,7 +44,7 @@ jobs:
 
       - name: Install uv & FastAPI Cloud CLI
         uses: astral-sh/setup-uv@v5
-      - run: uv pip install --system fastapi-cloud-cli
+      - run: uv pip install --system --break-system-packages fastapi-cloud-cli
 
       - name: Deploy to FastAPI Cloud
         env:
