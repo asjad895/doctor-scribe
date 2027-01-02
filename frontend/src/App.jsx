@@ -1541,6 +1541,22 @@ export default function App() {
                     </p>
                   </div>
                 </article>
+                <article className="media-card">
+                  <div className="media-card-frame">
+                    <img
+                      src="/images/patient-followup.jpg"
+                      alt="Indian patient viewing a simplified prescription card and follow-up chat on her phone"
+                      loading="lazy"
+                    />
+                  </div>
+                  <div className="media-card-body">
+                    <span className="media-tag">Follow-Up Enhancements</span>
+                    <h3>Guided Care After the Visit</h3>
+                    <p>
+                      Share a signed, expiring link with a Grade-6 EN/Hinglish/हिंदी dosing card, urgent red flags, and optional read-only Q&amp;A governed by your clinic settings.
+                    </p>
+                  </div>
+                </article>
               </div>
             </section>
 
