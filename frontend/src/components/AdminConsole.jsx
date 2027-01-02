@@ -2,18 +2,74 @@ import React, { useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  BookOpen,
+  Calculator,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ClipboardList,
   Cpu,
+  Database,
+  FlaskConical,
+  Globe,
+  HeartHandshake,
+  HeartPulse,
+  History,
+  Languages,
+  Leaf,
+  Link2,
   Lock,
+  MessageSquareText,
+  Pill,
+  Plug,
+  Quote,
   RefreshCw,
+  Scale,
   Search,
+  ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  Stethoscope,
   Wrench,
   X,
 } from "lucide-react";
+
+const AGENT_VISUALS = {
+  react_intake_agent: { icon: Stethoscope, cls: "bg-teal-500/12 text-teal-600 dark:text-teal-300" },
+  react_plan_agent: { icon: ClipboardList, cls: "bg-sky-500/12 text-sky-600 dark:text-sky-300" },
+  react_repair_agent: { icon: ShieldAlert, cls: "bg-amber-500/12 text-amber-600 dark:text-amber-300" },
+  patient_qa_agent: { icon: MessageSquareText, cls: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-300" },
+  eval_judge_agent: { icon: Scale, cls: "bg-violet-500/12 text-violet-600 dark:text-violet-300" },
+  patient_portal_chat_agent: { icon: HeartHandshake, cls: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" },
+};
+
+const MEMORY_SCOPE_META = {
+  session_turns: { label: "Session Turns", desc: "Short-term rolling chat window (max 6 turns)." },
+  doctor_preferences: { label: "Doctor Prefs", desc: "Letterhead, formulary, dosing & template settings." },
+  patient_approved_history: { label: "Approved History", desc: "Longitudinal approved visits & allergies for one patient." },
+  approved_visit_only: { label: "Single Visit Only", desc: "Strictly the linked approved prescription (no cross-visit access)." },
+};
+
+const TOOL_VISUALS = {
+  lookup_indian_drug: { icon: Pill, cls: "bg-teal-500/12 text-teal-600 dark:text-teal-300" },
+  calculate_rule65_quantity: { icon: Calculator, cls: "bg-teal-500/12 text-teal-600 dark:text-teal-300" },
+  verify_transcript_quote: { icon: Quote, cls: "bg-amber-500/12 text-amber-600 dark:text-amber-300" },
+  link_transcript_evidence: { icon: Link2, cls: "bg-sky-500/12 text-sky-600 dark:text-sky-300" },
+  search_patient_visits: { icon: History, cls: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-300" },
+  get_patient_allergies_and_vitals: { icon: HeartPulse, cls: "bg-rose-500/12 text-rose-600 dark:text-rose-300" },
+  lookup_icd10_code: { icon: BookOpen, cls: "bg-sky-500/12 text-sky-600 dark:text-sky-300" },
+  normalize_lab_loinc: { icon: FlaskConical, cls: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-300" },
+  annotate_medical_slang: { icon: Languages, cls: "bg-violet-500/12 text-violet-600 dark:text-violet-300" },
+  check_ayush_interactions: { icon: Leaf, cls: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" },
+};
+
+const TOOL_KIND_VISUALS = {
+  external_api: { icon: Globe, cls: "bg-sky-500/12 text-sky-600 dark:text-sky-300" },
+  embedding: { icon: Sparkles, cls: "bg-violet-500/12 text-violet-600 dark:text-violet-300" },
+  mcp: { icon: Plug, cls: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" },
+  native: { icon: Wrench, cls: "bg-teal-500/12 text-teal-600 dark:text-teal-300" },
+};
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
@@ -303,7 +359,14 @@ export default function AdminConsole({
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {agentsList.map((a) => (
+                {agentsList.map((a) => {
+                  const vis = AGENT_VISUALS[a.agent_id] || {
+                    icon: Cpu,
+                    cls: "bg-[var(--primary-soft)] text-[var(--primary)]",
+                  };
+                  const AgentIcon = vis.icon;
+                  const memScopes = a.memory_scopes || [];
+                  return (
                   <button
                     key={a.agent_id}
                     type="button"
@@ -312,9 +375,14 @@ export default function AdminConsole({
                   >
                     <div>
                       <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <code className="text-xs font-semibold text-[var(--primary)]">{a.agent_id}</code>
-                          <div className="mt-0.5 text-sm font-bold text-[var(--text)]">{a.role}</div>
+                        <div className="flex items-start gap-2.5">
+                          <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", vis.cls)}>
+                            <AgentIcon className="h-4.5 w-4.5" />
+                          </span>
+                          <div>
+                            <code className="text-xs font-semibold text-[var(--primary)]">{a.agent_id}</code>
+                            <div className="mt-0.5 text-sm font-bold text-[var(--text)]">{a.role}</div>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={a.enabled !== false ? "success" : "warning"}>
@@ -327,17 +395,34 @@ export default function AdminConsole({
                         </div>
                       </div>
                       <p className="my-2 text-xs leading-relaxed text-[var(--muted)]">{a.description}</p>
+                      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                        <Database className="h-3 w-3 shrink-0 text-[var(--muted)]" />
+                        {memScopes.length === 0 ? (
+                          <span className="text-[11px] font-medium text-[var(--muted)]">Stateless</span>
+                        ) : (
+                          memScopes.map((scope) => (
+                            <span
+                              key={scope}
+                              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--muted)]"
+                            >
+                              {MEMORY_SCOPE_META[scope]?.label || scope}
+                            </span>
+                          ))
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-xs text-[var(--muted)]">
                       <div className="flex flex-wrap gap-3">
                         <span>Schema: <strong className="text-[var(--text)]">{a.output_schema}</strong></span>
                         <span>Calls: <strong className="tabular-nums text-[var(--text)]">{a.max_model_calls}</strong></span>
                         <span>Tools: <strong className="tabular-nums text-[var(--text)]">{(a.allowed_tools || []).length}</strong></span>
+                        <span>Memory: <strong className="tabular-nums text-[var(--text)]">{memScopes.length}</strong></span>
                       </div>
                       <ChevronRight className="h-4 w-4 text-[var(--muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" />
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
@@ -408,6 +493,8 @@ export default function AdminConsole({
                   ) : (
                     filteredTools.map((t) => {
                       const km = kindMeta(t.source_kind);
+                      const tv = TOOL_VISUALS[t.name] || TOOL_KIND_VISUALS[t.source_kind] || TOOL_KIND_VISUALS.native;
+                      const ToolIcon = tv.icon;
                       return (
                         <tr
                           key={t.name}
@@ -415,7 +502,12 @@ export default function AdminConsole({
                           className="group cursor-pointer transition-colors hover:bg-[var(--surface-tint)]"
                         >
                           <td className="px-5 py-3">
-                            <code className="text-[0.8rem] font-medium text-[var(--text)]">{t.name}</code>
+                            <div className="flex items-center gap-2.5">
+                              <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", tv.cls)}>
+                                <ToolIcon className="h-3.5 w-3.5" />
+                              </span>
+                              <code className="text-[0.8rem] font-medium text-[var(--text)]">{t.name}</code>
+                            </div>
                           </td>
                           <td className="px-3 py-3">
                             <Badge variant={km.variant}>{km.label}</Badge>
@@ -794,6 +886,31 @@ export default function AdminConsole({
                       >
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warn-border)]" />
                         <span>{registryLockMsg}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="eval-drawer-item">
+                    <strong className="flex items-center gap-1.5 text-xs">
+                      <Database className="h-3.5 w-3.5 text-[var(--primary)]" />
+                      Assigned Memory Scopes ({(selectedHarnessItem.item.memory_scopes || []).length})
+                    </strong>
+                    {(selectedHarnessItem.item.memory_scopes || []).length === 0 ? (
+                      <p className="mt-1 mb-0 text-xs text-[var(--muted)]">
+                        Stateless — receives zero cross-turn or historical memory.
+                      </p>
+                    ) : (
+                      <div className="mt-2 flex flex-col gap-1.5">
+                        {selectedHarnessItem.item.memory_scopes.map((scope) => (
+                          <div key={scope} className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-2">
+                            <div className="flex items-center gap-1.5">
+                              <Badge variant="secondary">{MEMORY_SCOPE_META[scope]?.label || scope}</Badge>
+                              <code className="text-[10px] text-[var(--muted)]">{scope}</code>
+                            </div>
+                            {MEMORY_SCOPE_META[scope]?.desc && (
+                              <p className="mt-1 mb-0 text-[11px] text-[var(--muted)]">{MEMORY_SCOPE_META[scope].desc}</p>
+                            )}
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
