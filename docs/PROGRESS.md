@@ -156,3 +156,18 @@
   - Registered both tools in `ToolRegistry` (`main.py`), allowlisted on `patient_qa_agent` (`AgentRegistry`), and wired `ENABLE_AYUSH_CHECKS` into `validate.py`.
 - **CI Fix:** Added `monkeypatch.setenv("GEMINI_API_KEY", "test-key")` in `test_full_evaluator_and_async_eval_job_store` (`backend/tests/test_core.py`).
 - **Verification:** `python -m pytest backend/tests -q` passed **`63/63`** and `npm run build` passed (`8.93s`).
+
+### Follow-Up Enhancements Patient Portal, `AgentMemoryManager`, Admin Icons & 7-Layer Blueprint (Same Session)
+- **Patient Portal MVP (`backend/tools/patient_portal.py`, `backend/nodes/patient_portal_qa.py`, `frontend/src/components/PatientPortal.jsx`):**
+  - Signed HMAC-SHA256 magic links (`/p/<token>`) with unique **`jti` instant revocation** (`POST /api/patient-portal/links/{jti}/revoke`), dedicated `PORTAL_TOKEN_SECRET`, and deterministic **Grade-6 summaries** in `EN` / `Hinglish` / `हिंदी`.
+  - Registered **`patient_portal_chat_agent`** (6th agent in `AgentRegistry`, `allowed_tools=("lookup_indian_drug", "lookup_drug_safety_label")`, `memory_scopes=("approved_visit_only", "session_turns")`, controlled per-doctor via **Settings → Follow-Up Enhancements**).
+  - Wired **short-term multi-turn chat memory** (`history` last 6 turns) + XSS-safe `FormattedAnswer` markdown renderer (`**bold**`, bullets, lists).
+- **Identity & Memory Harness Layers:**
+  - Added immutable **`IdentityContext`** (`backend/harness/contracts.py`) with truncated SHA-256 `patient_hash` / `actor_hash` in trace metadata.
+  - Added **`AgentMemoryManager`** + **`MemoryPolicy`** (`backend/harness/memory_manager.py`) and declarative `memory_scopes` on all 6 agents in `AgentRegistry`.
+- **UI & Showcase Upgrades:**
+  - Added semantic icon tiles for all 6 agents & all 15 tools + `memory_scopes` badges/drawer in `AdminConsole.jsx`.
+  - Added `#followup` **Follow-Up Enhancements** mobile-mockup section and 3rd matching showcase card (`patient-followup.jpg`) to the Product Homepage (`App.jsx`, `styles.css`).
+- **7-Layer Architecture Diagram (`assets/agentic_harness_arch.jpg`, `docs/assets/agentic_harness_arch.jpg`):**
+  - Upgraded to publication-grade **v3 7-layer diagram** adding dedicated **Layer 6 (Identity / PEP / PDP)** and **Layer 4 (CoALA Memory)**, `stt_ingest (Live/Batch · no raw audio saved)`, owner-labeled side-agents, and clean cross-layer flow buses.
+  - Updated `README.md` and `docs/ARCHITECTURE.md` references.

@@ -1,8 +1,10 @@
 # Doctor Scribe — Agent Architecture & Flow Design
 
-![Doctor Scribe — Reusable Agentic Harness Architecture](assets/agentic_harness_arch.jpg)
+![Doctor Scribe — 7-Layer Reusable Agentic Harness Architecture](assets/agentic_harness_arch.jpg)
 
 ![Doctor Scribe — Agentic Harness Sequence Diagram](assets/agentic_harness_sequence.jpg)
+
+> **7-Layer Blueprint Highlights:** Layer 7 (**Channels & UI** — OPD UI + Patient Portal `/p/token` + `backend/streaming/`) ↔ Layer 6 (**Identity, Auth & Access Control [PEP/PDP]** — dual `User Principal + Agent NHI`, frozen `IdentityContext`, `User ∩ Agent ∩ Task`, `ws_ticket`, `HMAC+jti` revocation, hashed trace IDs) ↔ Layer 5 (**LangGraph StateGraph** + 3 owner-labeled side-agents) ↔ Layer 4 (**CoALA Memory** via `memory_manager.py`: Working / Episodic / Semantic / Procedural) ↔ Layer 3 (**Reusable Harness Core**) → Layer 2 (**Pure Deterministic Tools**) → Layer 1 (**Swappable Providers, Storage & EHR**).
 
 ## 1. End-to-End LangGraph Workflow (Recoverable + HITL)
 

@@ -25,9 +25,9 @@ Captures code-mixed **Hinglish, Hindi, and English** consultations across **2–
 
 ## Architecture
 
-One fixed, reusable clinical harness — plug in any hospital, specialty pack, LLM/STT vendor, formulary CSV, or FHIR EHR without forking the core graph or safety engine.
+One fixed, reusable **7-layer** clinical harness — dedicated **Identity (PEP/PDP)** and **CoALA Memory** layers — plug in any hospital, specialty pack, LLM/STT vendor, formulary CSV, or FHIR EHR without forking the core graph or safety engine.
 
-![Doctor Scribe — Reusable Agentic Harness Architecture](docs/assets/agentic_harness_arch.jpg)
+![Doctor Scribe — 7-Layer Reusable Agentic Harness Architecture](docs/assets/agentic_harness_arch.jpg)
 
 > Explore the full visual blueprint and sequence diagram on the **[Live Architecture Site](https://asjad895.github.io/doctor-scribe/)**.
 
